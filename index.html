@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuakeSense IoT — Smart Seismic Detection & Early Warning Node</title>
+  <meta name="description" content="Dual-sensor IoT seismic detector and early warning system prototype featuring MPU6050 + SW-420 verification, 0.5–10 Hz frequency filtering, interactive 3D hardware stage, and live telemetry simulation.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/main.css">
+  <link rel="stylesheet" href="styles/model3d.css">
+  <link rel="stylesheet" href="styles/animations.css">
+</head>
+<body data-state="normal">
+
+  <!-- ======================================================================
+       Sticky Top Instrument Bar
+       ====================================================================== -->
+  <header class="topbar" id="topbar">
+    <div class="topbar__inner">
+      <a href="#overview" class="brand" aria-label="QuakeSense IoT Home">
+        <span class="brand__mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">
+            <polyline points="2 12 6 12 9 4 13 20 16 10 19 12 22 12"></polyline>
+          </svg>
+        </span>
+        <span class="brand__name">QuakeSense</span>
+        <span class="brand__tag">IoT / QS-01</span>
+      </a>
+
+      <nav class="nav" aria-label="Section navigation">
+        <a href="#overview" class="nav__link is-active" data-nav="overview"><span class="nav__num">01</span>Overview</a>
+        <a href="#solution" class="nav__link" data-nav="solution"><span class="nav__num">02</span>Solution</a>
+        <a href="#hardware" class="nav__link" data-nav="hardware"><span class="nav__num">03</span>Hardware</a>
+        <a href="#pipeline" class="nav__link" data-nav="pipeline"><span class="nav__num">04</span>Pipeline</a>
+        <a href="#dashboard" class="nav__link" data-nav="dashboard"><span class="nav__num">05</span>Live Lab</a>
+        <a href="#scope" class="nav__link" data-nav="scope"><span class="nav__num">06</span>Scope</a>
+      </nav>
+
+      <div class="topbar__actions">
+        <a href="#dashboard" class="status-pill" id="nav-status-pill" title="Jump to live telemetry lab">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="nav-status-text">NORMAL</span>
+        </a>
+        <button class="icon-btn" id="nav-mute-btn" type="button" aria-label="Toggle alarm sound" aria-pressed="false" title="Mute / Unmute alarm audio (M)">
+          <svg id="nav-mute-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+        </button>
+        <button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-nav" id="mobile-nav" aria-label="Mobile navigation">
+      <a href="#overview" class="nav__link"><span class="nav__num">01</span>Overview</a>
+      <a href="#solution" class="nav__link"><span class="nav__num">02</span>Solution</a>
+      <a href="#hardware" class="nav__link"><span class="nav__num">03</span>Hardware</a>
+      <a href="#pipeline" class="nav__link"><span class="nav__num">04</span>Pipeline</a>
+      <a href="#dashboard" class="nav__link"><span class="nav__num">05</span>Live Lab</a>
+      <a href="#scope" class="nav__link"><span class="nav__num">06</span>Scope</a>
+    </div>
+  </header>
+
+  <!-- Emergency Alert Banner (only shown during critical seismic event / test) -->
+  <div class="alert-banner" id="alert-banner" role="alert" aria-live="assertive">
+    <div class="alert-banner__inner">
+      <div class="alert-banner__msg">
+        <span class="alert-banner__badge">CRITICAL S-WAVE</span>
+        <strong>DROP, COVER, AND HOLD ON.</strong>
+        <span class="mono" id="alert-banner-stats">Peak 0.42g · 5.4 Hz</span>
+      </div>
+      <div class="alert-banner__actions">
+        <button type="button" class="btn btn--xs" id="banner-mute-btn">Mute Audio</button>
+        <button type="button" class="btn btn--xs btn--danger" id="banner-reset-btn">Silence &amp; Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <main>
+    <!-- ====================================================================
+         01 — HERO & PROBLEM STATEMENT (Member 1)
+         ==================================================================== -->
+    <section class="hero" id="overview" data-section="overview">
+      <div class="container">
+        <div class="hero__grid">
+          <div>
+            <div class="hero__meta">
+              <span class="tag tag--signal">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="hero-status-label">MONITORING ACTIVE</span>
+              </span>
+              <span class="hero__coord">NODE QS-01 // MPU6050 + SW-420</span>
+            </div>
+
+            <h1 class="hero__title">
+              Seconds matter when the <span>ground moves.</span>
+            </h1>
+
+            <p class="hero__subtitle">
+              QuakeSense IoT is a low-cost, room-level seismic node that pairs a 3-axis accelerometer with a vibration gate to filter everyday noise and fire tiered P-wave and S-wave alerts in under two seconds.
+            </p>
+
+            <div class="hero__cta">
+              <a href="#hardware" class="btn btn--primary">
+                Inspect 3D Hardware
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+              </a>
+              <a href="#dashboard" class="btn">
+                Open Live Simulator
+              </a>
+            </div>
+
+            <div class="hero__specs" aria-label="Core specifications">
+              <div>
+                <span class="spec-item__val">&lt; 2s</span>
+                <span class="spec-item__lbl">Local alert target</span>
+              </div>
+              <div>
+                <span class="spec-item__val">0.5–10 Hz</span>
+                <span class="spec-item__lbl">Seismic filter band</span>
+              </div>
+              <div>
+                <span class="spec-item__val">Dual-Gate</span>
+                <span class="spec-item__lbl">Sensor verification</span>
+              </div>
+              <div>
+                <span class="spec-item__val">24/7</span>
+                <span class="spec-item__lbl">Real-time logging</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hero 3D Model Mount Slot (ready for future Three.js / GLB drop-in) -->
+          <div class="model-frame model-frame--hero" aria-label="Interactive QuakeSense node preview">
+            <span class="reticle reticle--tl" aria-hidden="true"></span>
+            <span class="reticle reticle--tr" aria-hidden="true"></span>
+            <span class="reticle reticle--bl" aria-hidden="true"></span>
+            <span class="reticle reticle--br" aria-hidden="true"></span>
+
+            <div class="model-frame__bar">
+              <span class="model-frame__title">
+                <span>QS-01 Enclosure</span>
+                <span class="mount-pill" id="hero-mount-badge">3D SLOT READY</span>
+              </span>
+              <div class="model-toolbar">
+                <button type="button" class="tool-btn" id="hero-rotate-btn" aria-pressed="true">Auto-Spin</button>
+                <button type="button" class="tool-btn" id="hero-explode-btn" aria-pressed="false">Explode</button>
+                <a href="#hardware" class="tool-btn">Inspector ↗</a>
+              </div>
+            </div>
+
+            <!-- DROP-IN MOUNT POINT #1 -->
+            <div class="model-stage" id="qs-3d-hero-slot" data-model-slot="hero" data-model-ready="true"></div>
+
+            <div class="model-frame__foot">
+              <span class="model-hint">Drag to orbit · LED mirrors live lab state</span>
+              <span class="mono" style="font-size:10.5px;color:var(--text-secondary)" id="hero-angle-readout">58° / -34°</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full-bleed live baseline seismograph strip -->
+      <div class="hero-tape" aria-label="Live simulated vibration tape">
+        <div class="hero-tape__inner">
+          <div class="hero-tape__meta">
+            <span class="hero-tape__label">Live Channel / Z-Axis</span>
+            <span class="hero-tape__val" id="hero-tape-readout">0.012 g · 0.4 Hz</span>
+          </div>
+          <canvas class="hero-tape__canvas" id="hero-tape-canvas" height="52"></canvas>
+          <a href="#dashboard" class="btn btn--xs hero-tape__cta">Test Quake →</a>
+        </div>
+      </div>
+
+      <!-- Problem Statement Band -->
+      <div class="container problem-band">
+        <div class="problem-band__intro">
+          <div>
+            <div class="section__eyebrow">01 / Problem Statement</div>
+            <h2>Why building-level warning still falls short.</h2>
+          </div>
+          <p>High-rise hostels, schools, clinics, and homes often learn about tremors only after strong shaking arrives. Existing tools sit at two extremes: prohibitively expensive stations or noisy single-sensor buzzers.</p>
+        </div>
+
+        <div class="hairline-grid-3 reveal">
+          <article class="hairline-cell">
+            <div class="hairline-cell__idx"><span>01</span><span>COST</span></div>
+            <h3>High cost of traditional stations</h3>
+            <p>Regional seismographs are engineered for national monitoring networks. Their price and installation demands keep them out of reach for individual floors, classrooms, or apartments.</p>
+          </article>
+          <article class="hairline-cell">
+            <div class="hairline-cell__idx"><span>02</span><span>LATENCY</span></div>
+            <h3>Delayed room-level warnings</h3>
+            <p>Occupants still depend on slow manual updates, broadcast notices, or social media—missing the brief P-wave window needed to take cover before stronger S-waves hit.</p>
+          </article>
+          <article class="hairline-cell">
+            <div class="hairline-cell__idx"><span>03</span><span>NOISE</span></div>
+            <h3>False alarms &amp; unnecessary panic</h3>
+            <p>Basic spring vibration detectors cannot separate footsteps, slamming doors, or heavy trucks from real low-frequency ground waves, leading people to ignore the siren.</p>
+          </article>
+        </div>
+
+        <div class="next-prompt">
+          <a href="#solution">Next: 02 Proposed Solution →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         02 — PROPOSED SOLUTION & TARGET USERS (Member 2)
+         ==================================================================== -->
+    <section class="section section--alt" id="solution" data-section="solution">
+      <div class="container">
+        <div class="section__head">
+          <div>
+            <div class="section__eyebrow">02 / Proposed Solution</div>
+            <h2 class="section__title">One compact node, verified from the ground up.</h2>
+            <div class="section__owner">SECTION OWNER · MEMBER 2 — SOLUTION &amp; DEPLOYMENT</div>
+          </div>
+          <p class="section__lead">
+            QuakeSense IoT combines dual-sensor verification, band-pass frequency logic, wireless telemetry, and battery-backed local alarms inside a rugged wall- or floor-mounted unit built for everyday spaces.
+          </p>
+        </div>
+
+        <div class="solution-split reveal">
+          <div class="panel">
+            <div class="panel__head">
+              <h3 class="panel__title">Core System Capabilities</h3>
+              <span class="tag tag--safe">OFFLINE-READY</span>
+            </div>
+            <p style="color:var(--text-secondary);font-size:14px;margin:0;line-height:1.6">
+              Instead of relying on a single trigger or constant cloud uptime, QuakeSense performs first-stage filtering directly on the ESP32—so warnings fire locally even if building power or Wi-Fi goes down.
+            </p>
+            <div class="feature-matrix">
+              <div class="feature-matrix__item">
+                <h4>Dual-Sensor Filtering</h4>
+                <p>Cross-checks MPU6050 3-axis acceleration with the SW-420 vibration gate to reject transient knocks.</p>
+              </div>
+              <div class="feature-matrix__item">
+                <h4>Tiered P / S-Wave Alerts</h4>
+                <p>Issues an amber advisory on minor waves before escalating to a red evacuation siren for sustained shaking.</p>
+              </div>
+              <div class="feature-matrix__item">
+                <h4>Battery Backup &amp; Siren</h4>
+                <p>18650 Li-ion cell with TP4056 charging keeps sensing and local piezo audio online during blackouts.</p>
+              </div>
+              <div class="feature-matrix__item">
+                <h4>Smart-Safety Relays</h4>
+                <p>Concept relay outputs can signal gas-valve shutoff or magnetic exit door release when critical thresholds trip.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Architectural Placement Blueprint -->
+          <div class="panel">
+            <div class="panel__head">
+              <h3 class="panel__title">Ideal Placement Guide</h3>
+              <span class="mono" style="font-size:10.5px;color:var(--text-muted)">MOUNT SPEC 01</span>
+            </div>
+            <svg class="placement-svg" viewBox="0 0 420 220" role="img" aria-label="Wall-mount placement diagram for QuakeSense IoT node">
+              <defs>
+                <pattern id="bp-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                  <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(226,232,240,0.05)" stroke-width="1"/>
+                </pattern>
+              </defs>
+              <rect width="420" height="220" fill="url(#bp-grid)"/>
+              <!-- Floor slab -->
+              <rect x="20" y="182" width="380" height="20" fill="#171e28" stroke="#334155"/>
+              <line x1="20" y1="182" x2="400" y2="182" stroke="#64748b" stroke-width="1.5"/>
+              <!-- Load-bearing column -->
+              <rect x="52" y="26" width="54" height="156" fill="#131922" stroke="#475569"/>
+              <line x1="52" y1="66" x2="106" y2="26" stroke="rgba(148,163,184,0.18)"/>
+              <line x1="52" y1="106" x2="106" y2="66" stroke="rgba(148,163,184,0.18)"/>
+              <line x1="52" y1="146" x2="106" y2="106" stroke="rgba(148,163,184,0.18)"/>
+              <text x="79" y="18" text-anchor="middle" fill="#6c7888" font-family="JetBrains Mono, monospace" font-size="8.5">COLUMN</text>
+              <!-- QuakeSense Mounted Unit -->
+              <rect x="106" y="114" width="18" height="32" rx="2" fill="#0e1319" stroke="#22c55e" stroke-width="1.5"/>
+              <circle cx="115" cy="126" r="3" fill="#22c55e"/>
+              <line x1="124" y1="130" x2="164" y2="108" stroke="#22c55e" stroke-dasharray="3 2"/>
+              <text x="168" y="106" fill="#eef2f6" font-family="JetBrains Mono, monospace" font-size="9.5">QS-01 NODE</text>
+              <text x="168" y="119" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="8">Rigid wall anchor · 0.3–1.2 m</text>
+              <!-- Height Dimension -->
+              <line x1="136" y1="130" x2="136" y2="182" stroke="#38bdf8" stroke-width="1"/>
+              <line x1="131" y1="130" x2="141" y2="130" stroke="#38bdf8"/>
+              <text x="144" y="160" fill="#38bdf8" font-family="JetBrains Mono, monospace" font-size="8">0.3–1.2m</text>
+              <!-- Avoid Zones: Door & AC -->
+              <rect x="278" y="88" width="52" height="94" fill="rgba(239,68,68,0.06)" stroke="rgba(239,68,68,0.45)" stroke-dasharray="4 3"/>
+              <text x="304" y="138" text-anchor="middle" fill="#f87171" font-family="JetBrains Mono, monospace" font-size="8">DOOR</text>
+              <text x="304" y="149" text-anchor="middle" fill="#f87171" font-family="JetBrains Mono, monospace" font-size="7.5">AVOID</text>
+              <rect x="312" y="34" width="68" height="26" fill="rgba(239,68,68,0.06)" stroke="rgba(239,68,68,0.45)" stroke-dasharray="4 3"/>
+              <text x="346" y="50" text-anchor="middle" fill="#f87171" font-family="JetBrains Mono, monospace" font-size="8">AC UNIT</text>
+            </svg>
+            <div class="placement-notes">
+              <span><i class="dot-ok"></i>Load-bearing wall or floor slab</span>
+              <span><i class="dot-no"></i>Away from doors &amp; hinges</span>
+              <span><i class="dot-ok"></i>Level X/Y/Z orientation</span>
+              <span><i class="dot-no"></i>Clear of AC compressors &amp; fans</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Comparison Table -->
+        <div class="table-wrap reveal">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Evaluation Criteria</th>
+                <th>Traditional Seismic Station</th>
+                <th>Basic Vibration Alarm</th>
+                <th class="col-highlight">QuakeSense IoT (QS-01)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Prototype / Unit Cost</td>
+                <td class="mono">Very High (Institutional)</td>
+                <td class="mono">Low (Single switch)</td>
+                <td class="col-highlight mono"><span class="chk">●</span> Low (~RM 135 est.)</td>
+              </tr>
+              <tr>
+                <td>Building / Room-Level Alerts</td>
+                <td><span class="prt">△</span> Regional broadcast only</td>
+                <td><span class="chk">✓</span> Local piezo buzzer</td>
+                <td class="col-highlight"><span class="chk">✓</span> Local + web + push alert</td>
+              </tr>
+              <tr>
+                <td>False-Alarm Filtering</td>
+                <td><span class="chk">✓</span> Research-grade DSP</td>
+                <td><span class="crs">✕</span> None (trips on knocks)</td>
+                <td class="col-highlight"><span class="chk">✓</span> Dual-sensor + 0.5–10 Hz</td>
+              </tr>
+              <tr>
+                <td>Real-Time Telemetry Dashboard</td>
+                <td><span class="prt">△</span> Specialist software</td>
+                <td><span class="crs">✕</span> Not available</td>
+                <td class="col-highlight"><span class="chk">✓</span> Live X/Y/Z + Hz spectrum</td>
+              </tr>
+              <tr>
+                <td>Offline Power / Wi-Fi Backup</td>
+                <td><span class="chk">✓</span> Dedicated UPS</td>
+                <td><span class="prt">△</span> Battery buzzer only</td>
+                <td class="col-highlight"><span class="chk">✓</span> 18650 cell + local siren</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Target Users Interactive Strip -->
+        <div class="users-block reveal">
+          <div class="subhead">
+            <h3>Target Deployment Environments</h3>
+            <span>SELECT PROFILE</span>
+          </div>
+          <div class="users-tabs" role="tablist" aria-label="Target user profiles">
+            <button type="button" class="user-tab is-active" role="tab" aria-selected="true" data-user="schools">
+              <span class="user-tab__code">ENV 01</span>
+              <span class="user-tab__name">Schools &amp; Universities</span>
+              <span class="user-tab__brief">Classrooms, labs &amp; hostels</span>
+            </button>
+            <button type="button" class="user-tab" role="tab" aria-selected="false" data-user="highrise">
+              <span class="user-tab__code">ENV 02</span>
+              <span class="user-tab__name">High-Rise Homes</span>
+              <span class="user-tab__brief">Upper-floor apartments</span>
+            </button>
+            <button type="button" class="user-tab" role="tab" aria-selected="false" data-user="hospitals">
+              <span class="user-tab__code">ENV 03</span>
+              <span class="user-tab__name">Hospitals &amp; Clinics</span>
+              <span class="user-tab__brief">Wards &amp; utility rooms</span>
+            </button>
+            <button type="button" class="user-tab" role="tab" aria-selected="false" data-user="facilities">
+              <span class="user-tab__code">ENV 04</span>
+              <span class="user-tab__name">Facility Teams</span>
+              <span class="user-tab__brief">Offices &amp; server rooms</span>
+            </button>
+          </div>
+          <div class="user-detail" id="user-detail">
+            <div>
+              <span class="user-detail__label">Deployment Scenario</span>
+              <span class="user-detail__val" id="ud-desc">Instant hallway and hostel-floor alerts give students precious seconds to duck under desks before peak shaking arrives.</span>
+            </div>
+            <div>
+              <span class="user-detail__label">Alert Priority</span>
+              <span class="user-detail__val mono" id="ud-priority">P-Wave Amber → PA Siren</span>
+            </div>
+            <div>
+              <span class="user-detail__label">Mount Point</span>
+              <span class="user-detail__val mono" id="ud-mount">Stairwell Core Column</span>
+            </div>
+            <div>
+              <span class="user-detail__label">Relay Concept</span>
+              <span class="user-detail__val mono" id="ud-relay">Unlock Magnetic Exits</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="next-prompt">
+          <a href="#hardware">Next: 03 3D Hardware &amp; BOM →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         03 — INTERACTIVE 3D PRODUCT MODEL & HARDWARE (Member 3)
+         ==================================================================== -->
+    <section class="section" id="hardware" data-section="hardware">
+      <div class="container">
+        <div class="section__head">
+          <div>
+            <div class="section__eyebrow">03 / Interactive 3D Hardware</div>
+            <h2 class="section__title">Built to inspect layer by layer.</h2>
+            <div class="section__owner">SECTION OWNER · MEMBER 3 — HARDWARE &amp; 3D ENCLOSURE</div>
+          </div>
+          <p class="section__lead">
+            Drag to orbit the assembly, scrub the exploded view slider to separate all internal modules, or click numbered pins 1–7 to inspect specs. This stage also exposes a clean mount slot so a full Three.js <code>.glb</code> model drops right in later.
+          </p>
+        </div>
+
+        <div class="hardware-layout reveal">
+          <!-- Primary Interactive 3D Stage -->
+          <div class="model-frame model-frame--inspector" id="inspector-frame">
+            <span class="reticle reticle--tl" aria-hidden="true"></span>
+            <span class="reticle reticle--tr" aria-hidden="true"></span>
+            <span class="reticle reticle--bl" aria-hidden="true"></span>
+            <span class="reticle reticle--br" aria-hidden="true"></span>
+
+            <div class="model-frame__bar">
+              <span class="model-frame__title">
+                <span>Stage // QS-01 Assembly</span>
+                <span class="mount-pill" id="inspector-mount-badge">CSS-3D PROTOTYPE</span>
+              </span>
+              <div class="model-toolbar">
+                <button type="button" class="tool-btn" id="btn-autorotate" aria-pressed="false">Auto-Rotate</button>
+                <button type="button" class="tool-btn" id="btn-xray" aria-pressed="false">X-Ray</button>
+                <button type="button" class="tool-btn" id="btn-reset-view">Reset View</button>
+                <button type="button" class="tool-btn" id="btn-mount-guide" aria-pressed="false">3D Mount Guide</button>
+              </div>
+            </div>
+
+            <!-- DROP-IN MOUNT POINT #2 (Primary Inspector Stage) -->
+            <div class="model-stage" id="qs-3d-inspector-slot" data-model-slot="inspector" data-model-ready="true"></div>
+
+            <!-- Developer / Future 3D Model Integration Drawer -->
+            <div class="mount-drawer" id="mount-drawer" aria-hidden="true">
+              <div class="mount-drawer__head">
+                <h4>Drop-In 3D Model Mount Contract</h4>
+                <button type="button" class="tool-btn" id="btn-close-guide">Close [Esc]</button>
+              </div>
+              <p>
+                Both viewports (<code>#qs-3d-hero-slot</code> and <code>#qs-3d-inspector-slot</code>) are decoupled from the layout via <code>window.QuakeSense3D</code> in <code>js/model-slot.js</code>. When your real Blender / Fusion 360 <code>.glb</code> model is ready, register a Three.js or <code>&lt;model-viewer&gt;</code> adapter and all controls (Auto-Rotate, Explode, X-Ray, Reset, live LED state sync) wire directly to it.
+              </p>
+              <div class="code-panel">
+                <div class="code-panel__bar">
+                  <span>js/custom-three-adapter.js</span>
+                  <button type="button" class="btn btn--xs" id="btn-copy-snippet">Copy Snippet</button>
+                </div>
+                <pre id="mount-snippet"><span class="tok-k">window</span>.QuakeSense3D.<span class="tok-s">mountAdapter</span>(<span class="tok-s">'inspector'</span>, {
+  name: <span class="tok-s">'THREE.JS GLB'</span>,
+  <span class="tok-k">mount</span>(container, api) {
+    <span class="tok-c">// Mount your WebGLRenderer canvas or &lt;model-viewer src="qs01.glb"&gt;</span>
+    <span class="tok-c">// container fills the exact stage bounds automatically.</span>
+    <span class="tok-k">return</span> {
+      setExplode(t) { <span class="tok-c">/* 0..1 explode animation */</span> },
+      setXray(on)   { <span class="tok-c">/* toggle shell opacity */</span> },
+      setAutoRotate(on) { <span class="tok-c">/* OrbitControls.autoRotate */</span> },
+      setAlertState(state) { <span class="tok-c">/* 'normal'|'filtered'|'advisory'|'critical' */</span> },
+      focusHotspot(id) { <span class="tok-c">/* tween camera to pin 1..7 */</span> },
+      reset() { <span class="tok-c">/* reset camera */</span> },
+      dispose() { <span class="tok-c">/* cleanup renderer */</span> }
+    };
+  }
+});</pre>
+              </div>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">
+                <span>LIVE EVENT: <code style="color:var(--sig-info)">quakesense:state</code></span>
+                <span>ACTIVE SLOTS: <code style="color:var(--sig-safe)">hero, inspector</code></span>
+              </div>
+            </div>
+
+            <div class="model-frame__foot">
+              <div class="explode-control">
+                <label for="explode-slider">EXPLODE</label>
+                <input type="range" id="explode-slider" min="0" max="100" value="0" aria-label="Exploded view separation">
+                <span id="explode-val" class="mono">0%</span>
+              </div>
+              <span class="model-hint">Drag to orbit · Scroll to zoom · Click pins 1–7</span>
+            </div>
+          </div>
+
+          <!-- Docked Component Inspector Panel -->
+          <aside class="inspector-side" aria-label="Component specifications">
+            <div class="inspector-side__head">
+              <span>Component Inspector</span>
+              <span id="part-counter">01 / 07</span>
+            </div>
+            <div class="part-pills" role="tablist" aria-label="Select hardware component">
+              <button type="button" class="part-pill is-active" data-part="1">1</button>
+              <button type="button" class="part-pill" data-part="2">2</button>
+              <button type="button" class="part-pill" data-part="3">3</button>
+              <button type="button" class="part-pill" data-part="4">4</button>
+              <button type="button" class="part-pill" data-part="5">5</button>
+              <button type="button" class="part-pill" data-part="6">6</button>
+              <button type="button" class="part-pill" data-part="7">7</button>
+            </div>
+            <div class="inspector-body" id="inspector-body">
+              <span class="inspector-body__tag" id="part-layer">LAYER 06 · ENCLOSURE</span>
+              <h3 id="part-name">Smoked Cover &amp; LED Ring</h3>
+              <p id="part-desc">Matte-slate polycarbonate top housing with an integrated optical diffuser ring that immediately mirrors system state across a crowded room (Green / Amber / Red).</p>
+              <dl class="spec-kv" id="part-specs"></dl>
+              <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border-subtle)">
+                <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-muted);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:0.08em">Why it is used</span>
+                <span id="part-why" style="font-size:12.5px;color:var(--text-secondary)">Provides fast glanceable confirmation even in noisy environments where audio sirens might be masked.</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Hardware BOM Table -->
+        <div class="table-wrap reveal">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Component</th>
+                <th>Primary Role</th>
+                <th>Interface / Supply</th>
+                <th>Est. Cost (RM)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">01</td>
+                <td>Rugged Enclosure + LED Diffuser</td>
+                <td>Wall/floor protection &amp; status ring</td>
+                <td class="mono">3D-Printed ABS / 3.3V RGB</td>
+                <td class="mono">28.00</td>
+              </tr>
+              <tr>
+                <td class="mono">02</td>
+                <td>0.96" SSD1306 OLED Display</td>
+                <td>Local Hz, g-force &amp; Wi-Fi readout</td>
+                <td class="mono">I2C (0x3C) / 3.3V</td>
+                <td class="mono">14.00</td>
+              </tr>
+              <tr>
+                <td class="mono">03</td>
+                <td>ESP32 DevKit V1</td>
+                <td>Signal filtering, Wi-Fi/BLE &amp; alert logic</td>
+                <td class="mono">240 MHz Dual-Core / 5V USB-C</td>
+                <td class="mono">26.00</td>
+              </tr>
+              <tr>
+                <td class="mono">04</td>
+                <td>MPU6050 6-Axis IMU</td>
+                <td>Primary 3-axis acceleration sensing</td>
+                <td class="mono">I2C (0x68) / 3.3V</td>
+                <td class="mono">10.00</td>
+              </tr>
+              <tr>
+                <td class="mono">05</td>
+                <td>SW-420 Vibration Module</td>
+                <td>Secondary mechanical trigger verification</td>
+                <td class="mono">Digital GPIO / 3.3–5V</td>
+                <td class="mono">6.00</td>
+              </tr>
+              <tr>
+                <td class="mono">06</td>
+                <td>Active Piezo Buzzer</td>
+                <td>Offline audible evacuation siren</td>
+                <td class="mono">PWM / Transistor Driver</td>
+                <td class="mono">5.00</td>
+              </tr>
+              <tr>
+                <td class="mono">07</td>
+                <td>18650 Li-ion + TP4056 + Wiring</td>
+                <td>Battery backup &amp; USB-C charging</td>
+                <td class="mono">3.7V 2600 mAh / 5V Charge</td>
+                <td class="mono">46.00</td>
+              </tr>
+              <tr>
+                <td colspan="4" class="mono" style="text-align:right;color:var(--text-secondary)">ESTIMATED PROTOTYPE TOTAL</td>
+                <td class="mono" style="color:var(--sig-safe);font-weight:600">RM 135.00</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="next-prompt">
+          <a href="#pipeline">Next: 04 Connectivity &amp; Pipeline →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         04 — CONNECTIVITY & SYSTEM WORKFLOW (Member 4)
+         ==================================================================== -->
+    <section class="section section--alt" id="pipeline" data-section="pipeline">
+      <div class="container">
+        <div class="section__head">
+          <div>
+            <div class="section__eyebrow">04 / Connectivity &amp; Pipeline</div>
+            <h2 class="section__title">From raw ground vibration to verified alert.</h2>
+            <div class="section__owner">SECTION OWNER · MEMBER 4 — ARCHITECTURE &amp; LOGIC</div>
+          </div>
+          <p class="section__lead">
+            Explore the wireless transport layers, click through all five stages of the live JSON data pipeline, and test how the dual-sensor decision gate separates everyday footsteps from real seismic waves.
+          </p>
+        </div>
+
+        <!-- 3 Connectivity Options -->
+        <div class="conn-grid reveal">
+          <article class="conn-card">
+            <div class="conn-card__top">
+              <span class="tag tag--safe">PRIMARY</span>
+              <span class="mono" style="font-size:11px;color:var(--text-muted)">2.4 GHz</span>
+            </div>
+            <h3>Wi-Fi (MQTT / WebSocket)</h3>
+            <p>Streams live telemetry packets and threshold events directly from the ESP32 to the building dashboard and push alert broker.</p>
+            <div class="conn-card__meta"><span>Latency: &lt; 120 ms</span><span>Range: Indoor LAN</span></div>
+          </article>
+          <article class="conn-card">
+            <div class="conn-card__top">
+              <span class="tag tag--info">LOCAL SETUP</span>
+              <span class="mono" style="font-size:11px;color:var(--text-muted)">BLE 4.2</span>
+            </div>
+            <h3>Bluetooth Low Energy</h3>
+            <p>Used for zero-cable phone provisioning, calibration checks, and nearby offline alerts during initial room installation.</p>
+            <div class="conn-card__meta"><span>Latency: &lt; 80 ms</span><span>Range: ~15 m</span></div>
+          </article>
+          <article class="conn-card">
+            <div class="conn-card__top">
+              <span class="tag">SCALABLE CONCEPT</span>
+              <span class="mono" style="font-size:11px;color:var(--text-muted)">915 / 433 MHz</span>
+            </div>
+            <h3>LoRa Mesh Network</h3>
+            <p>Planned multi-building relay layer allowing distant campus nodes to cross-confirm tremors even when local Wi-Fi fails.</p>
+            <div class="conn-card__meta"><span>Latency: ~400 ms</span><span>Range: 1–3 km</span></div>
+          </article>
+        </div>
+
+        <!-- Interactive 5-Stage System Workflow Pipeline -->
+        <div class="pipeline-box reveal">
+          <div class="pipeline-steps" role="tablist" aria-label="Five-stage seismic pipeline">
+            <button type="button" class="pipe-step is-active" role="tab" aria-selected="true" data-stage="1">
+              <span class="pipe-step__num">STAGE 01</span>
+              <span class="pipe-step__title">Detect</span>
+              <span class="pipe-step__lat">~10 ms</span>
+            </button>
+            <button type="button" class="pipe-step" role="tab" aria-selected="false" data-stage="2">
+              <span class="pipe-step__num">STAGE 02</span>
+              <span class="pipe-step__title">Filter &amp; Process</span>
+              <span class="pipe-step__lat">~45 ms</span>
+            </button>
+            <button type="button" class="pipe-step" role="tab" aria-selected="false" data-stage="3">
+              <span class="pipe-step__num">STAGE 03</span>
+              <span class="pipe-step__title">Transmit</span>
+              <span class="pipe-step__lat">~120 ms</span>
+            </button>
+            <button type="button" class="pipe-step" role="tab" aria-selected="false" data-stage="4">
+              <span class="pipe-step__num">STAGE 04</span>
+              <span class="pipe-step__title">Analyze &amp; Classify</span>
+              <span class="pipe-step__lat">~200 ms</span>
+            </button>
+            <button type="button" class="pipe-step" role="tab" aria-selected="false" data-stage="5">
+              <span class="pipe-step__num">STAGE 05</span>
+              <span class="pipe-step__title">Alert &amp; Act</span>
+              <span class="pipe-step__lat">&lt; 1.8 s total</span>
+            </button>
+          </div>
+
+          <div class="pipeline-drawer">
+            <div>
+              <span class="tag tag--info" id="pipe-badge" style="margin-bottom:12px">EDGE SENSING</span>
+              <h3 id="pipe-title">01. Continuous Dual-Sensor Detection</h3>
+              <p id="pipe-desc">The MPU6050 samples 3-axis acceleration (X, Y, Z) at 100 Hz while the SW-420 vibration switch acts as a secondary hardware latch to wake or confirm sustained movement.</p>
+              <div class="kv-row">
+                <div class="kv-item">
+                  <span class="kv-item__k">Hardware / Protocol</span>
+                  <span class="kv-item__v" id="pipe-hw">MPU6050 (I2C) + SW-420 (GPIO)</span>
+                </div>
+                <div class="kv-item">
+                  <span class="kv-item__k">Stage Latency</span>
+                  <span class="kv-item__v" id="pipe-lat">~10 ms / sample</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="code-panel">
+              <div class="code-panel__bar">
+                <span id="pipe-json-title">sample_telemetry.json · live synced</span>
+                <span class="mono" id="pipe-json-state">NORMAL</span>
+              </div>
+              <pre id="pipe-json"></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive False-Alarm Decision Flowchart -->
+        <div class="decision-card reveal">
+          <div class="decision-head">
+            <div>
+              <h3>False-Alarm Verification Logic</h3>
+              <span style="font-size:12.5px;color:var(--text-secondary)">Toggle an input impulse to trace how QuakeSense filters or escalates it.</span>
+            </div>
+            <div class="seg-group" role="group" aria-label="Decision flowchart trace">
+              <button type="button" class="seg-btn is-active" data-flow="noise">Trace: Footstep / Door</button>
+              <button type="button" class="seg-btn" data-flow="quake">Trace: Real Seismic Wave</button>
+            </div>
+          </div>
+
+          <div class="flow-grid" id="flow-grid">
+            <div class="flow-node">
+              <span class="flow-node__k">Input Event</span>
+              <span class="flow-node__t" id="flow-input-title">Sudden Mechanical Impulse</span>
+              <span class="flow-node__d" id="flow-input-meta">0.35s spike · 18.4 Hz</span>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">→</div>
+            <div class="flow-node">
+              <span class="flow-node__k">Verification Gate</span>
+              <span class="flow-node__t">Dual-Sensor + Band-Pass Check</span>
+              <span class="flow-node__d">0.5–10 Hz &amp;&amp; duration &gt; 2.0 s</span>
+            </div>
+            <div class="flow-arrow" aria-hidden="true">→</div>
+            <div class="flow-branches">
+              <div class="flow-node is-noise-hit" id="flow-out-noise">
+                <span class="flow-node__k">Branch A — Filtered</span>
+                <span class="flow-node__t">Ignored / Logged as Noise</span>
+                <span class="flow-node__d">Short spike (&lt; 1s) or &gt; 15 Hz → Siren stays silent</span>
+              </div>
+              <div class="flow-node is-dim" id="flow-out-quake">
+                <span class="flow-node__k">Branch B — Verified</span>
+                <span class="flow-node__t">Tiered P/S-Wave Alert Fired</span>
+                <span class="flow-node__d">Sustained (&gt; 2s) in 0.5–10 Hz → LED + Siren + Push</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="next-prompt">
+          <a href="#dashboard">Next: 05 Live Frequency Lab →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         05 — INTERACTIVE FREQUENCY DASHBOARD & ALARM LAB (Member 5)
+         ==================================================================== -->
+    <section class="section" id="dashboard" data-section="dashboard">
+      <div class="container">
+        <div class="section__head">
+          <div>
+            <div class="section__eyebrow">05 / Interactive Telemetry Lab</div>
+            <h2 class="section__title">Test the detector live in your browser.</h2>
+            <div class="section__owner">SECTION OWNER · MEMBER 5 — DASHBOARD &amp; ALARM SYSTEM</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+            <span class="tag tag--warn">SIMULATED PROTOTYPE TELEMETRY</span>
+            <p class="section__lead">
+              Trigger realistic scenarios, drag the sensitivity threshold, and watch both the <strong>navbar status pill</strong> and the <strong>3D hardware LED ring</strong> respond simultaneously.
+            </p>
+          </div>
+        </div>
+
+        <!-- Scenario Selector -->
+        <div class="lab-toolbar">
+          <div class="scenario-bar" role="group" aria-label="Earthquake scenario simulator">
+            <button type="button" class="scen-btn is-active" data-scenario="calm">
+              <span class="swatch" style="background:var(--sig-safe)"></span>Calm / Baseline
+            </button>
+            <button type="button" class="scen-btn" data-scenario="noise">
+              <span class="swatch" style="background:var(--sig-info)"></span>Footstep / Truck (Noise)
+            </button>
+            <button type="button" class="scen-btn" data-scenario="tremor">
+              <span class="swatch" style="background:var(--sig-warn)"></span>Minor Tremor (P-Wave)
+            </button>
+            <button type="button" class="scen-btn" data-scenario="quake">
+              <span class="swatch" style="background:var(--sig-crit)"></span>Major Quake (S-Wave)
+            </button>
+          </div>
+          <span class="mono" style="font-size:11px;color:var(--text-muted)">Audio plays only on user trigger</span>
+        </div>
+
+        <!-- 4 Live Telemetry KPI Cells -->
+        <div class="kpi-strip">
+          <div class="kpi-cell">
+            <span class="kpi-cell__label">Peak Acceleration</span>
+            <div class="kpi-cell__val"><span id="kpi-peak-g">0.012</span><span class="kpi-cell__unit">g</span></div>
+            <span class="kpi-cell__sub" id="kpi-peak-sub">Threshold: 0.140 g</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-cell__label">Dominant Frequency</span>
+            <div class="kpi-cell__val"><span id="kpi-freq">0.4</span><span class="kpi-cell__unit">Hz</span></div>
+            <span class="kpi-cell__sub" id="kpi-band-sub">Outside seismic band</span>
+          </div>
+          <div class="kpi-cell">
+            <span class="kpi-cell__label">Simulated Intensity</span>
+            <div class="kpi-cell__val"><span id="kpi-mmi">I</span><span class="kpi-cell__unit">MMI</span></div>
+            <span class="kpi-cell__sub" id="kpi-mmi-desc">Not felt</span>
+          </div>
+          <div class="kpi-cell kpi-cell--status">
+            <span class="kpi-cell__label">System Status</span>
+            <div class="kpi-cell__val">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="kpi-status">NORMAL</span>
+            </div>
+            <span class="kpi-cell__sub" id="kpi-status-desc">Monitoring baseline</span>
+          </div>
+        </div>
+
+        <!-- Live Dual Canvas Charts -->
+        <div class="lab-grid">
+          <div class="chart-panel">
+            <div class="chart-panel__head">
+              <span class="chart-panel__title">3-Axis Seismograph Waveform (X / Y / Z)</span>
+              <div class="axis-toggles" role="group" aria-label="Toggle waveform axes">
+                <button type="button" class="axis-chip is-on" data-axis="x"><i style="background:#38bdf8"></i>X</button>
+                <button type="button" class="axis-chip is-on" data-axis="y"><i style="background:#a78bfa"></i>Y</button>
+                <button type="button" class="axis-chip is-on" data-axis="z"><i style="background:#22c55e"></i>Z</button>
+              </div>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas class="chart-canvas" id="waveform-canvas" height="240"></canvas>
+            </div>
+          </div>
+
+          <div class="chart-panel">
+            <div class="chart-panel__head">
+              <span class="chart-panel__title">Frequency Spectrum (0–25 Hz)</span>
+              <span class="mono" style="font-size:10.5px;color:var(--sig-warn)">BAND: 0.5–10 Hz</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas class="chart-canvas" id="spectrum-canvas" height="240"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Threshold & Alarm Controls Strip -->
+        <div class="controls-strip">
+          <div class="slider-group">
+            <div class="slider-group__top">
+              <label for="threshold-slider">Alarm Trigger Threshold Sensitivity</label>
+              <strong id="threshold-display">0.14 g (Balanced)</strong>
+            </div>
+            <input type="range" id="threshold-slider" min="0.04" max="0.45" step="0.01" value="0.14">
+          </div>
+
+          <div class="alarm-btns">
+            <button type="button" class="btn btn--sm btn--danger" id="btn-test-alarm">Test Alarm Siren</button>
+            <button type="button" class="btn btn--sm" id="btn-mute-audio" aria-pressed="false">Mute Sound</button>
+            <button type="button" class="btn btn--sm" id="btn-reset-alarm">Reset / Silence</button>
+          </div>
+        </div>
+
+        <!-- Live Event & Smart Action Log -->
+        <div class="table-wrap log-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Event Classification</th>
+                <th>Peak Hz</th>
+                <th>Peak g</th>
+                <th>Automated Action</th>
+              </tr>
+            </thead>
+            <tbody id="event-log-body"></tbody>
+          </table>
+        </div>
+
+        <div class="next-prompt">
+          <a href="#scope">Next: 06 Expected Output &amp; Team →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         06 — EXPECTED OUTPUT, BENEFITS, ROADMAP & TEAM (Member 6)
+         ==================================================================== -->
+    <section class="section section--alt" id="scope" data-section="scope">
+      <div class="container">
+        <div class="section__head">
+          <div>
+            <div class="section__eyebrow">06 / Impact, Roadmap &amp; Team</div>
+            <h2 class="section__title">Designed to ship now and scale across campuses.</h2>
+            <div class="section__owner">SECTION OWNER · MEMBER 6 — OUTCOMES &amp; FUTURE SCOPE</div>
+          </div>
+          <p class="section__lead">
+            From instant local warnings to multi-node campus triangulation, QuakeSense IoT establishes a practical hardware and software blueprint built by six team members.
+          </p>
+        </div>
+
+        <!-- Expected Outputs (5 items) -->
+        <div class="outputs-list reveal">
+          <div class="output-item">
+            <span class="output-item__idx">OUT 01</span>
+            <h3>Local Alarm</h3>
+            <p>Piezo siren and RGB status ring fire immediately without internet.</p>
+          </div>
+          <div class="output-item">
+            <span class="output-item__idx">OUT 02</span>
+            <h3>Web Telemetry</h3>
+            <p>Live 3-axis waveforms, Hz spectrum, and threshold monitoring.</p>
+          </div>
+          <div class="output-item">
+            <span class="output-item__idx">OUT 03</span>
+            <h3>Push Alerts</h3>
+            <p>Simulated mobile / Telegram cards with location and peak metrics.</p>
+          </div>
+          <div class="output-item">
+            <span class="output-item__idx">OUT 04</span>
+            <h3>Event Logs</h3>
+            <p>Timestamped records of filtered noise spikes and seismic triggers.</p>
+          </div>
+          <div class="output-item">
+            <span class="output-item__idx">OUT 05</span>
+            <h3>Safety Relays</h3>
+            <p>Concept hooks for gas shutoff valves and magnetic door release.</p>
+          </div>
+        </div>
+
+        <!-- 4 Key Benefits -->
+        <div class="benefits-grid reveal">
+          <div class="benefit-item">
+            <h4>Faster early response</h4>
+            <p>Automated alerts cut out human delay so occupants can drop, cover, and hold on before peak waves arrive.</p>
+          </div>
+          <div class="benefit-item">
+            <h4>Affordable &amp; scalable</h4>
+            <p>Low-cost off-the-shelf electronics allow deployment on every floor instead of a single regional station.</p>
+          </div>
+          <div class="benefit-item">
+            <h4>Fewer false alarms</h4>
+            <p>Dual-sensor gating plus band-pass frequency checks keep footsteps and slammed doors silent.</p>
+          </div>
+          <div class="benefit-item">
+            <h4>Actionable safety data</h4>
+            <p>Event logging and clear evacuation guidance turn raw sensor numbers into calm, usable decisions.</p>
+          </div>
+        </div>
+
+        <!-- Future Enhancements Roadmap -->
+        <div class="roadmap-block reveal">
+          <div class="subhead">
+            <h3>Future Enhancements Roadmap</h3>
+            <span>POST-PROTOTYPE</span>
+          </div>
+          <div class="roadmap-grid">
+            <div class="roadmap-step">
+              <span class="roadmap-step__phase">PHASE 01</span>
+              <h4>TinyML Classification</h4>
+              <p>On-device neural model trained to distinguish construction drills, lifts, and real seismic signatures.</p>
+            </div>
+            <div class="roadmap-step">
+              <span class="roadmap-step__phase">PHASE 02</span>
+              <h4>Solar Power Module</h4>
+              <p>Trickle-charge 18650 cells outdoors or in stairwells for extended zero-maintenance operation.</p>
+            </div>
+            <div class="roadmap-step">
+              <span class="roadmap-step__phase">PHASE 03</span>
+              <h4>Multi-Node Triangulation</h4>
+              <p>Campus-wide mesh map cross-confirming wave arrival times across multiple buildings.</p>
+            </div>
+            <div class="roadmap-step">
+              <span class="roadmap-step__phase">PHASE 04</span>
+              <h4>Meteorological API Sync</h4>
+              <p>Correlate local readings with official national earthquake feeds for richer post-event logs.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Team Directory (6 Member Cards) -->
+        <div class="reveal">
+          <div class="subhead">
+            <h3>Project Team — 6 Sections</h3>
+            <span>CLICK TO JUMP</span>
+          </div>
+          <div class="team-grid">
+            <a href="#overview" class="team-card">
+              <span class="team-card__avatar">M1</span>
+              <div>
+                <h4 class="team-card__name">Member 1</h4>
+                <p class="team-card__role">Product Lead &amp; Framing</p>
+                <span class="team-card__part">01 · Overview &amp; Problem</span>
+              </div>
+            </a>
+            <a href="#solution" class="team-card">
+              <span class="team-card__avatar">M2</span>
+              <div>
+                <h4 class="team-card__name">Member 2</h4>
+                <p class="team-card__role">Systems &amp; UX Strategy</p>
+                <span class="team-card__part">02 · Solution &amp; Users</span>
+              </div>
+            </a>
+            <a href="#hardware" class="team-card">
+              <span class="team-card__avatar">M3</span>
+              <div>
+                <h4 class="team-card__name">Member 3</h4>
+                <p class="team-card__role">Hardware &amp; 3D Enclosure</p>
+                <span class="team-card__part">03 · 3D Model &amp; BOM</span>
+              </div>
+            </a>
+            <a href="#pipeline" class="team-card">
+              <span class="team-card__avatar">M4</span>
+              <div>
+                <h4 class="team-card__name">Member 4</h4>
+                <p class="team-card__role">IoT Architecture &amp; Logic</p>
+                <span class="team-card__part">04 · Pipeline &amp; Filters</span>
+              </div>
+            </a>
+            <a href="#dashboard" class="team-card">
+              <span class="team-card__avatar">M5</span>
+              <div>
+                <h4 class="team-card__name">Member 5</h4>
+                <p class="team-card__role">Telemetry &amp; Alarm Lab</p>
+                <span class="team-card__part">05 · Dashboard &amp; Siren</span>
+              </div>
+            </a>
+            <a href="#scope" class="team-card">
+              <span class="team-card__avatar">M6</span>
+              <div>
+                <h4 class="team-card__name">Member 6</h4>
+                <p class="team-card__role">Impact &amp; Roadmap</p>
+                <span class="team-card__part">06 · Outcomes &amp; Team</span>
+              </div>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Simulated Mobile / Telegram Alert Toast -->
+  <aside class="mobile-toast" id="mobile-toast" role="dialog" aria-label="Simulated emergency notification">
+    <div class="mobile-toast__head">
+      <span>TELEGRAM / PUSH PREVIEW</span>
+      <span id="toast-time">--:--:--</span>
+    </div>
+    <div class="mobile-toast__body">
+      <h4>QuakeSense Alert — Node QS-01</h4>
+      <p id="toast-msg">Sustained S-wave detected. Move away from windows and take cover immediately.</p>
+      <div class="mobile-toast__metrics">
+        <div><span>PEAK G</span><strong id="toast-g">0.42 g</strong></div>
+        <div><span>FREQ</span><strong id="toast-hz">5.4 Hz</strong></div>
+        <div><span>ACTION</span><strong id="toast-action">Siren ON</strong></div>
+      </div>
+      <div class="mobile-toast__actions">
+        <button type="button" class="btn btn--sm btn--primary" id="toast-safe-btn">I'm Safe</button>
+        <button type="button" class="btn btn--sm" id="toast-dismiss-btn">Dismiss</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div class="brand">
+        <span class="brand__name">QuakeSense IoT</span>
+        <span class="brand__tag">Prototype v1.0</span>
+      </div>
+      <div class="footer__links">
+        <a href="#overview">Overview</a>
+        <a href="#solution">Solution</a>
+        <a href="#hardware">Hardware</a>
+        <a href="#pipeline">Pipeline</a>
+        <a href="#dashboard">Live Lab</a>
+        <a href="#scope">Scope</a>
+      </div>
+      <div class="footer__note">
+        Shortcuts: <span class="kbd">1–6</span> sections · <span class="kbd">M</span> mute · <span class="kbd">Esc</span> silence
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modular Vanilla JS (No external CDN dependencies required) -->
+  <script src="js/state.js"></script>
+  <script src="js/model-slot.js"></script>
+  <script src="js/alarm.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/workflow.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

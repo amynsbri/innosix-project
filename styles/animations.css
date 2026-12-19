@@ -1,0 +1,85 @@
+/* ============================================================================
+   QuakeSense IoT — Mechanical Animations & State Transitions
+   Restrained, instrument-grade motion with full prefers-reduced-motion support.
+   ============================================================================ */
+
+@keyframes led-pulse-safe {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); opacity: 1; }
+  60% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); opacity: 0.85; }
+}
+
+@keyframes led-pulse-warn {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.65); }
+  50% { box-shadow: 0 0 0 7px rgba(245, 158, 11, 0); }
+}
+
+@keyframes led-pulse-crit {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.85); opacity: 1; }
+  50% { box-shadow: 0 0 0 9px rgba(239, 68, 68, 0); opacity: 0.7; }
+}
+
+@keyframes ring-breathe {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes toast-slide-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes crit-frame-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.65); }
+  50% { box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.18); }
+}
+
+body[data-state="normal"] .status-dot {
+  animation: led-pulse-safe 2.6s ease-out infinite;
+}
+
+body[data-state="advisory"] .status-dot {
+  animation: led-pulse-warn 1.3s ease-out infinite;
+}
+
+body[data-state="critical"] .status-dot {
+  animation: led-pulse-crit 0.65s ease-out infinite;
+}
+
+body[data-state="critical"] .lid-led-ring {
+  animation: ring-breathe 0.5s ease-in-out infinite;
+}
+
+body[data-state="critical"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 120;
+  animation: crit-frame-pulse 0.9s ease-in-out infinite;
+}
+
+.mobile-toast.is-visible {
+  animation: toast-slide-in 280ms var(--ease-out);
+}
+
+/* Subtle section reveal */
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 480ms var(--ease-out), transform 480ms var(--ease-out);
+}
+
+.reveal.is-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .reveal { opacity: 1; transform: none; }
+}

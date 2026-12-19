@@ -1,0 +1,844 @@
+/* ============================================================================
+   QuakeSense IoT — 3D Model Mount Stage & CSS-3D Hardware Prototype
+   Designed with clean drop-in slots ([data-model-slot="hero|inspector"])
+   so a real Three.js / GLTFLoader / <model-viewer> scene can mount seamlessly
+   later without changing the surrounding layout or UI controls.
+   ============================================================================ */
+
+/* Shared architectural frame for both Hero preview & Inspector stage */
+.model-frame {
+  position: relative;
+  border: 1px solid var(--border-default);
+  background:
+    radial-gradient(circle at 50% 48%, rgba(56, 189, 248, 0.045), transparent 62%),
+    linear-gradient(to right, rgba(226, 232, 240, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 232, 240, 0.03) 1px, transparent 1px),
+    var(--bg-inset);
+  background-size: 100% 100%, 36px 36px, 36px 36px, 100% 100%;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.model-frame--hero {
+  min-height: 410px;
+}
+
+.model-frame--inspector {
+  min-height: 520px;
+}
+
+/* Corner registration crosshairs */
+.reticle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  z-index: 4;
+}
+.reticle::before, .reticle::after {
+  content: "";
+  position: absolute;
+  background: var(--border-strong);
+}
+.reticle::before { width: 11px; height: 1px; top: 5px; left: 0; }
+.reticle::after { width: 1px; height: 11px; left: 5px; top: 0; }
+.reticle--tl { top: 44px; left: 10px; }
+.reticle--tr { top: 44px; right: 10px; }
+.reticle--bl { bottom: 48px; left: 10px; }
+.reticle--br { bottom: 48px; right: 10px; }
+
+.model-frame__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(14, 19, 25, 0.88);
+  z-index: 6;
+}
+
+.model-frame__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.mount-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: var(--sig-safe);
+  background: rgba(34, 197, 94, 0.08);
+  border-radius: 2px;
+}
+
+.model-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  border-radius: 2px;
+  transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast);
+}
+
+.tool-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.tool-btn[aria-pressed="true"],
+.tool-btn.is-active {
+  color: var(--sig-info);
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.10);
+}
+
+/* The actual drop-in mount slot */
+.model-stage {
+  position: relative;
+  flex: 1;
+  min-height: 310px;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  perspective: 1100px;
+  overflow: hidden;
+}
+
+.model-stage:active {
+  cursor: grabbing;
+}
+
+/* When a real external 3D canvas (Three.js / model-viewer) mounts inside,
+   it automatically fills this exact container */
+.model-stage > canvas,
+.model-stage > model-viewer,
+.model-stage > .external-3d-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Subtle elliptical floor shadow beneath the hardware stack */
+.qs3d-shadow {
+  position: absolute;
+  width: 240px;
+  height: 190px;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72), transparent 72%);
+  transform: translateY(88px) rotateX(68deg);
+  pointer-events: none;
+  filter: blur(8px);
+}
+
+/* ============================================================================
+   Pure CSS-3D QuakeSense Hardware Assembly (Prototype Placeholder)
+   7 distinct Z-stacked layers that physically separate in Exploded View.
+   ============================================================================ */
+
+.qs3d-rig {
+  --rx: 58deg;
+  --rz: -34deg;
+  --zoom: 1;
+  --base-scale: 1;
+  --explode: 0; /* 0..1 */
+  position: relative;
+  width: 220px;
+  height: 176px;
+  transform-style: preserve-3d;
+  transform: scale(calc(var(--zoom) * var(--base-scale))) rotateX(var(--rx)) rotateZ(var(--rz));
+  will-change: transform;
+}
+
+.model-frame--hero .qs3d-rig {
+  --base-scale: 1;
+}
+
+.model-frame--inspector .qs3d-rig {
+  --base-scale: 1;
+}
+
+.qs3d-rig.is-resetting {
+  transition: transform 520ms var(--ease-out);
+}
+
+/* Layer base geometry */
+.qs-layer {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 380ms var(--ease-out), opacity 280ms var(--ease-out), border-color 220ms;
+  border-radius: 14px;
+}
+
+.qs-layer__face {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  backface-visibility: visible;
+}
+
+/* Z spacing driven cleanly by --explode (0..1) */
+.qs-layer--base {
+  transform: translateZ(calc(-24px - var(--explode) * 112px));
+}
+.qs-layer--power {
+  transform: translateZ(calc(-12px - var(--explode) * 66px));
+}
+.qs-layer--sensors {
+  transform: translateZ(calc(-2px - var(--explode) * 20px));
+}
+.qs-layer--pcb {
+  transform: translateZ(calc(8px + var(--explode) * 26px));
+}
+.qs-layer--oled {
+  transform: translateZ(calc(20px + var(--explode) * 72px));
+}
+.qs-layer--lid {
+  transform: translateZ(calc(32px + var(--explode) * 120px));
+}
+
+/* Base Rugged Enclosure Plate + Wall-Mount Ears */
+.qs-layer--base .qs-layer__face {
+  background:
+    linear-gradient(145deg, #1b222c, #0f141a);
+  border: 1px solid #2e3948;
+  box-shadow:
+    inset 0 0 0 3px #10151c,
+    0 2px 0 #0a0d12,
+    0 4px 0 #0a0d12,
+    0 6px 0 #06080b;
+}
+
+.mount-ear {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 54px;
+  margin-top: -27px;
+  background: #171d25;
+  border: 1px solid #2e3948;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+}
+.mount-ear::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #06080b;
+  border: 1px solid #394657;
+}
+.mount-ear--l { left: -20px; border-right: 0; border-radius: 5px 0 0 5px; }
+.mount-ear--r { right: -20px; border-left: 0; border-radius: 0 5px 5px 0; }
+
+.rubber-foot {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0b0e13;
+  border: 1px solid #273140;
+}
+.rf-1 { top: 12px; left: 12px; }
+.rf-2 { top: 12px; right: 12px; }
+.rf-3 { bottom: 12px; left: 12px; }
+.rf-4 { bottom: 12px; right: 12px; }
+
+/* Layer 2: 18650 Battery + TP4056 + Piezo Buzzer */
+.qs-layer--power .qs-layer__face {
+  background: rgba(16, 22, 30, 0.88);
+  border: 1px dashed rgba(148, 163, 184, 0.25);
+}
+
+.part-battery {
+  position: absolute;
+  left: 16px;
+  bottom: 22px;
+  width: 118px;
+  height: 36px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #2b5c82 0%, #1d415e 52%, #132c40 100%);
+  border: 1px solid #4c8ab8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  color: rgba(241, 245, 249, 0.88);
+  box-shadow: inset -6px 0 0 #94a3b8;
+}
+
+.part-tp4056 {
+  position: absolute;
+  left: 16px;
+  top: 26px;
+  width: 58px;
+  height: 34px;
+  border-radius: 3px;
+  background: #143652;
+  border: 1px solid #2f6c9a;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  color: #bae6fd;
+}
+
+.part-buzzer {
+  position: absolute;
+  right: 22px;
+  top: 44px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, #05070a 0 11px, #1d2430 12px 100%);
+  border: 2px solid #354152;
+  display: grid;
+  place-items: flex-end center;
+  padding-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: var(--text-muted);
+}
+
+/* Layer 3: Dual Sensor Deck (MPU6050 + SW-420) */
+.qs-layer--sensors .qs-layer__face {
+  background: rgba(14, 19, 25, 0.6);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.part-mpu {
+  position: absolute;
+  left: 28px;
+  top: 46px;
+  width: 72px;
+  height: 56px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #104578, #0c2f52);
+  border: 1px solid #38bdf8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: #e0f2fe;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+}
+
+.part-mpu__ic {
+  width: 16px;
+  height: 16px;
+  background: #0d1117;
+  border: 1px solid #64748b;
+  border-radius: 1px;
+}
+
+.part-sw420 {
+  position: absolute;
+  right: 26px;
+  bottom: 34px;
+  width: 74px;
+  height: 44px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #163b63, #0e2742);
+  border: 1px solid #60a5fa;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 7px;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: #dbeafe;
+}
+
+.part-sw420__pot {
+  width: 16px;
+  height: 16px;
+  background: #2563eb;
+  border: 1px solid #93c5fd;
+  border-radius: 2px;
+}
+
+.part-sw420__cyl {
+  width: 18px;
+  height: 8px;
+  background: linear-gradient(90deg, #94a3b8, #cbd5e1);
+  border-radius: 2px;
+}
+
+/* Layer 4: ESP32 DevKit Main PCB */
+.qs-layer--pcb .qs-layer__face {
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 16px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 16px),
+    linear-gradient(145deg, #132c22, #0d1e17);
+  border: 1px solid #2b6b50;
+  box-shadow: inset 0 0 0 2px rgba(34, 197, 94, 0.12);
+}
+
+.part-esp32 {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 112px;
+  height: 66px;
+  transform: translate(-50%, -50%);
+  background: #171c22;
+  border: 1px solid #475569;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.part-esp32__shield {
+  width: 52px;
+  height: 46px;
+  background: linear-gradient(145deg, #cbd5e1, #94a3b8 55%, #64748b);
+  border: 1px solid #e2e8f0;
+  border-radius: 2px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.part-esp32__info {
+  font-family: var(--font-mono);
+  font-size: 6.5px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.pcb-antenna {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 24px;
+  height: 46px;
+  transform: translateY(-50%);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(251, 191, 36, 0.38) 0 2px,
+    transparent 2px 6px
+  );
+  border-radius: 2px;
+}
+
+.pcb-pins {
+  position: absolute;
+  left: 50%;
+  width: 132px;
+  height: 5px;
+  margin-left: -66px;
+  background: repeating-linear-gradient(90deg, #eab308 0 3px, transparent 3px 8px);
+}
+.pcb-pins--t { top: 20px; }
+.pcb-pins--b { bottom: 20px; }
+
+.pcb-usbc {
+  position: absolute;
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 22px;
+  background: #cbd5e1;
+  border: 1px solid #475569;
+  border-radius: 2px;
+}
+
+/* Layer 5: 0.96" OLED Display Module */
+.qs-layer--oled .qs-layer__face {
+  background: transparent;
+  pointer-events: none;
+}
+
+.part-oled {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 124px;
+  height: 76px;
+  transform: translate(-50%, -50%);
+  background: #06090e;
+  border: 2px solid #2b3545;
+  border-radius: 5px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+  pointer-events: auto;
+}
+
+.oled-top {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: #38bdf8;
+  letter-spacing: 0.06em;
+}
+
+.oled-mid {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 600;
+  color: #e0f2fe;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.oled-bot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 7px;
+  color: var(--state-color);
+  border-top: 1px solid rgba(56, 189, 248, 0.22);
+  padding-top: 4px;
+}
+
+/* Layer 6: Smoked Polycarbonate Top Lid + Glowing Status LED Ring */
+.qs-layer--lid .qs-layer__face {
+  background:
+    linear-gradient(135deg, rgba(28, 36, 48, 0.88), rgba(11, 15, 21, 0.94));
+  border: 1px solid #3c485a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lid-window {
+  width: 132px;
+  height: 84px;
+  border-radius: 7px;
+  background: rgba(5, 8, 12, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  position: relative;
+}
+
+.lid-led-ring {
+  position: absolute;
+  inset: 10px;
+  border-radius: 10px;
+  border: 2px solid var(--state-color);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--state-color) 55%, transparent),
+    inset 0 0 10px color-mix(in srgb, var(--state-color) 28%, transparent);
+  pointer-events: none;
+  transition: border-color var(--t-base), box-shadow var(--t-base);
+}
+
+.lid-brand {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.2em;
+  color: rgba(226, 232, 240, 0.55);
+  white-space: nowrap;
+}
+
+/* X-Ray mode — makes top shell and base semi-transparent */
+.qs3d-rig.is-xray .qs-layer--lid .qs-layer__face {
+  opacity: 0.22;
+  border-color: var(--state-color);
+}
+.qs3d-rig.is-xray .qs-layer--base .qs-layer__face {
+  opacity: 0.35;
+}
+.qs3d-rig.is-xray .qs-layer--pcb .qs-layer__face {
+  opacity: 0.72;
+}
+
+/* Hotspot Pins (1–7) anchored onto the 3D layers */
+.qs-pin {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(9, 12, 16, 0.92);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 20;
+  transition: transform 180ms, background 180ms, border-color 180ms;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  /* Counter-rotate roughly toward viewer for legibility */
+  transform: rotateZ(calc(var(--rz) * -1)) rotateX(calc(var(--rx) * -0.78));
+}
+
+.qs-pin:hover,
+.qs-pin.is-selected {
+  background: var(--sig-info);
+  color: #090c10;
+  border-color: #fff;
+  transform: rotateZ(calc(var(--rz) * -1)) rotateX(calc(var(--rx) * -0.78)) scale(1.18);
+}
+
+.qs-pin--1 { top: 20px; left: 26px; }       /* LED Ring / Top Cover */
+.qs-pin--2 { top: 50%; left: 50%; }         /* OLED Display */
+.qs-pin--3 { top: 34%; left: 66%; }         /* ESP32 DevKit */
+.qs-pin--4 { top: 56px; left: 48px; }       /* MPU6050 */
+.qs-pin--5 { bottom: 48px; right: 44px; }   /* SW-420 */
+.qs-pin--6 { top: 68px; right: 46px; }      /* Piezo Buzzer */
+.qs-pin--7 { bottom: 38px; left: 56px; }    /* 18650 Battery */
+
+/* Hide pins on hero preview to keep it ultra clean */
+.model-frame--hero .qs-pin {
+  display: none;
+}
+
+/* Bottom control bar on model viewport */
+.model-frame__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(14, 19, 25, 0.9);
+  z-index: 6;
+}
+
+.explode-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  min-width: 210px;
+}
+
+.explode-control input[type="range"] {
+  width: 120px;
+}
+
+.model-hint {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* Inspector Layout: Viewport + Side Component Panel */
+.hardware-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.75fr);
+  gap: 16px;
+  margin-bottom: 24px;
+  align-items: stretch;
+}
+
+.inspector-side {
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.inspector-side__head {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.part-pills {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.part-pill {
+  border: 0;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-muted);
+  height: 32px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+
+.part-pill:last-child { border-right: 0; }
+.part-pill:hover { color: var(--text-primary); }
+.part-pill.is-active {
+  background: var(--bg-elevated);
+  color: var(--sig-info);
+  box-shadow: inset 0 -2px 0 var(--sig-info);
+}
+
+.inspector-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.inspector-body__tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--sig-info);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.inspector-body h3 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 500;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.inspector-body p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.58;
+}
+
+.spec-kv {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+}
+
+.spec-kv div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 7px;
+}
+.spec-kv div:last-child { border-bottom: 0; padding-bottom: 0; }
+.spec-kv dt { font-family: var(--font-mono); color: var(--text-muted); font-size: 11px; }
+.spec-kv dd { margin: 0; font-family: var(--font-mono); color: var(--text-primary); text-align: right; }
+
+/* Mount Integration Drawer Overlay inside the inspector frame */
+.mount-drawer {
+  position: absolute;
+  inset: 44px 0 46px 0;
+  background: rgba(8, 11, 16, 0.96);
+  backdrop-filter: blur(8px);
+  z-index: 30;
+  padding: 20px 22px;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mount-drawer.is-open {
+  display: flex;
+}
+
+.mount-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.mount-drawer__head h4 {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.mount-drawer p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.55;
+  max-width: 68ch;
+}
+
+@media (max-width: 1080px) {
+  .hardware-layout {
+    grid-template-columns: 1fr;
+  }
+  .model-frame--inspector {
+    min-height: 440px;
+  }
+}
+
+@media (max-width: 560px) {
+  .model-frame--hero .qs3d-rig {
+    --base-scale: 0.78;
+  }
+  .model-frame--inspector .qs3d-rig {
+    --base-scale: 0.78;
+  }
+  .model-frame--hero {
+    min-height: 330px;
+  }
+}
