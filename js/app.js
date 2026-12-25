@@ -346,12 +346,12 @@
     {
       layer: 'LOCAL DISPLAY',
       name: '0.96" SSD1306 OLED',
-      desc: 'Live crisp screen displaying frequency (Hz), acceleration (g), Wi-Fi link, and mini waveform.',
+      desc: 'Exterior top-mounted screen displaying live frequency (Hz), acceleration (g), and waveform.',
       spec: '128×64 · I2C 0x3C',
       cost: 'RM 14',
-      rot: { x: 0.92, y: -0.22 },
-      explode: 0.56,
-      dist: 5.4,
+      rot: { x: 0.96, y: -0.18 },
+      explode: 0.25,
+      dist: 5.3,
     },
     {
       layer: 'EDGE CONTROLLER',

@@ -586,21 +586,28 @@
     antTip.position.set(-0.9, 1.33, -0.98);
     layers.pcb.add(antTip);
 
-    // --- Group 1: 0.96" Live OLED Display ---
+    // --- Group 1: 0.96" Live OLED Display (Mounted cleanly ON TOP of shell) ---
     const oled = makeOledCanvas();
-    const oledBezelMat = mkStd({ color: 0x161514, roughness: 0.72, metalness: 0.12 }, 1, 1);
+    const oledBezelMat = mkStd({ color: 0x161514, roughness: 0.62, metalness: 0.2 }, 1, 1);
+    const oledRimMat = mkStd({ color: 0xc99c54, roughness: 0.26, metalness: 0.9 }, 1, 1);
     const oledScrMat = regMat(new THREE.MeshBasicMaterial({ map: oled.texture }), 1, 1);
 
     const oledAnchor = new THREE.Group();
-    oledAnchor.position.set(0.56, 0.42, 0.02);
+    oledAnchor.position.set(0.46, 0.68, 0.0);
     layers.oled.add(oledAnchor);
 
-    const oledBezel = new THREE.Mesh(createBeveledBox(1.2, 0.075, 0.7, 0.05, 0.012), oledBezelMat);
+    // Brushed bronze collar framing the exterior OLED display
+    const oledRim = new THREE.Mesh(createBeveledBox(1.36, 0.045, 0.84, 0.07, 0.012), oledRimMat);
+    oledRim.position.y = -0.012;
+    oledAnchor.add(oledRim);
+
+    const oledBezel = new THREE.Mesh(createBeveledBox(1.28, 0.08, 0.76, 0.05, 0.014), oledBezelMat);
+    oledBezel.position.y = 0.015;
     oledAnchor.add(oledBezel);
 
-    const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.58), oledScrMat);
+    const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.61), oledScrMat);
     oledScreen.rotation.x = -Math.PI / 2;
-    oledScreen.position.y = 0.042;
+    oledScreen.position.y = 0.06;
     oledAnchor.add(oledScreen);
 
     // --- Group 0: Sculpted Top Shell, Trim, Smoked Viewport & LED Ring ---
@@ -637,14 +644,14 @@
     trim.position.y = 0.2;
     layers.lid.add(trim);
 
-    const glassWin = new THREE.Mesh(createBeveledBox(2.08, 0.06, 1.28, 0.12, 0.015), glassMat);
-    glassWin.position.y = 0.65;
+    const glassWin = new THREE.Mesh(createBeveledBox(2.38, 0.05, 1.48, 0.14, 0.014), glassMat);
+    glassWin.position.y = 0.64;
     layers.lid.add(glassWin);
 
-    const ledRingGeo = new THREE.RingGeometry(0.42, 0.51, 64);
+    const ledRingGeo = new THREE.RingGeometry(0.4, 0.49, 64);
     ledRingGeo.rotateX(-Math.PI / 2);
     const ledRing = new THREE.Mesh(ledRingGeo, ledMat);
-    ledRing.position.set(-0.62, 0.69, 0);
+    ledRing.position.set(-0.78, 0.68, 0);
     layers.lid.add(ledRing);
 
     for (let i = 0; i < 4; i++) {
@@ -924,7 +931,7 @@
       offsetX += (targetOffsetX - offsetX) * (inLabSection ? 0.18 : 0.065);
       offsetY += (targetOffsetY - offsetY) * (inLabSection ? 0.18 : 0.065);
 
-      const effExplode = inLabSection ? 0.0 : explodeTarget;
+      const effExplode = inHwSection ? explodeTarget : 0.0;
       explodeCurrent += (effExplode - explodeCurrent) * 0.1;
 
       camera.position.set(0, inLabSection ? 0 : camDist * 0.34, camDist);
@@ -940,22 +947,24 @@
       worldRoot.position.set(offsetX + sx, offsetY + Math.sin(elapsed * 0.9) * 0.035, sz);
       nodeGroup.rotation.set(rotX, rotY, 0);
 
-      // Smooth Exploded View
-      layers.base.position.y = -explodeCurrent * 0.92;
-      layers.power.position.y = -explodeCurrent * 0.42;
+      // Smooth Exploded View (OLED lifts clearly above the top shell when exploded)
+      layers.base.position.y = -explodeCurrent * 0.95;
+      layers.power.position.y = -explodeCurrent * 0.45;
       layers.sensors.position.y = explodeCurrent * 0.08;
-      layers.pcb.position.y = explodeCurrent * 0.56;
-      layers.oled.position.y = explodeCurrent * 1.02;
-      layers.lid.position.y = explodeCurrent * 1.48;
+      layers.pcb.position.y = explodeCurrent * 0.58;
+      layers.lid.position.y = explodeCurrent * 1.18;
+      layers.oled.position.y = explodeCurrent * 1.72;
 
-      // Apply Isolation Transparency + X-Ray cleanly per component
-      const activeIso = inLabSection ? null : isolateIdx;
+      // Apply Isolation Transparency + X-Ray ONLY inside 3D Node (#hardware)
+      // Everywhere else on the page the product smoothly returns to normal solid!
+      const activeIso = inHwSection ? isolateIdx : null;
+      const effXray = inHwSection ? xrayOn : false;
       for (let i = 0; i < matRegistry.length; i++) {
         const entry = matRegistry[i];
         let wantOp = entry.baseOpacity;
         if (activeIso !== null) {
           wantOp = entry.groupIdx === activeIso ? entry.baseOpacity : Math.min(entry.baseOpacity, 0.12);
-        } else if (xrayOn && entry.groupIdx === 0) {
+        } else if (effXray && entry.groupIdx === 0) {
           wantOp = Math.min(entry.baseOpacity, 0.16);
         }
         entry.curOpacity += (wantOp - entry.curOpacity) * 0.12;
@@ -990,8 +999,8 @@
 
       renderer.render(scene, camera);
 
-      // Update projected 3D callout labels in #hardware (or when exploded/isolated)
-      const showLabels = !inLabSection && (inHwSection || activeIso !== null || explodeCurrent > 0.12);
+      // Show floating callout labels ONLY inside 3D Node (#hardware)
+      const showLabels = inHwSection;
       if (labelHost) {
         labelHost.classList.toggle('is-visible', showLabels);
         if (showLabels) {
