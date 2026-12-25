@@ -1,56 +1,52 @@
 /* ============================================================================
-   QuakeSense IoT — Live Seismograph, Hz Spectrum & Scenario Simulator
-   Smooth 60 FPS DPR-scaled HTML5 Canvas instrumentation synced globally with
-   the navbar pill, hero tape, 3D hardware OLED/LED ring, and alarm siren.
+   INNOSIX — QuakeSense IoT Live Seismograph, Spectrum & Two-Faces Canvases
+   Theme-aware 60 FPS DPR-scaled HTML5 Canvas instrumentation synced with
+   the Three.js 3D hardware node, OLED screen, LED ring, and alarm siren.
    ============================================================================ */
 
 (function () {
   const SCENARIOS = {
     calm: {
-      name: 'Calm / Baseline',
       baseAmp: 0.012,
       freq: 0.4,
       noiseAmp: 0.005,
       mmi: 'I',
       mmiDesc: 'Not felt',
-      logLabel: 'BASELINE ACTIVE',
+      logLabel: 'BASELINE',
       logAction: 'Continuous monitoring',
       isNoiseSpike: false,
       spectrumPeakBin: 1,
     },
     noise: {
-      name: 'Footstep / Truck',
-      baseAmp: 0.025,
+      baseAmp: 0.028,
       freq: 17.8,
-      noiseAmp: 0.09,
+      noiseAmp: 0.095,
       mmi: 'II',
-      mmiDesc: 'Local impulse (non-seismic)',
-      logLabel: 'NOISE FILTERED',
-      logAction: 'Spike >15 Hz rejected · Siren OFF',
+      mmiDesc: 'Local impulse',
+      logLabel: 'FILTERED',
+      logAction: 'Spike >15 Hz rejected',
       isNoiseSpike: true,
       spectrumPeakBin: 18,
     },
     tremor: {
-      name: 'Minor Tremor (P-Wave)',
       baseAmp: 0.16,
       freq: 2.6,
       noiseAmp: 0.022,
       mmi: 'IV',
-      mmiDesc: 'Light shaking indoors',
-      logLabel: 'P-WAVE ADVISORY',
-      logAction: 'Amber LED + dashboard warning',
+      mmiDesc: 'Light shaking',
+      logLabel: 'ADVISORY',
+      logAction: 'P-wave warning active',
       isNoiseSpike: false,
       spectrumPeakBin: 3,
     },
     quake: {
-      name: 'Major Quake (S-Wave)',
       baseAmp: 0.41,
       freq: 5.4,
       noiseAmp: 0.048,
       mmi: 'VII',
-      mmiDesc: 'Very strong shaking',
-      logLabel: 'S-WAVE EARTHQUAKE',
-      logAction: 'Siren ON · Gas relay SIM OFF · Push sent',
+      mmiDesc: 'Strong shaking',
+      logLabel: 'CRITICAL',
+      logAction: 'Siren ON · Push sent',
       isNoiseSpike: false,
       spectrumPeakBin: 5,
     },
@@ -68,17 +64,37 @@
   let lastEvalState = 'normal';
   let lastKpiUpdate = 0;
 
-  let waveCanvas, waveCtx, specCanvas, specCtx, heroCanvas, heroCtx;
+  let waveCanvas, waveCtx, specCanvas, specCtx;
+  let noiseFaceCanvas, noiseFaceCtx, quakeFaceCanvas, quakeFaceCtx;
+
+  function palette() {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    return {
+      dark,
+      grid: dark ? 'rgba(243,237,226,0.1)' : 'rgba(34,31,28,0.09)',
+      mid: dark ? 'rgba(243,237,226,0.22)' : 'rgba(34,31,28,0.2)',
+      text: dark ? 'rgba(243,237,226,0.58)' : 'rgba(34,31,28,0.56)',
+      barIdle: dark ? 'rgba(243,237,226,0.24)' : 'rgba(34,31,28,0.22)',
+      bandFill: dark ? 'rgba(184,112,47,0.14)' : 'rgba(184,112,47,0.11)',
+      x: '#b8702f',
+      y: '#3f6f58',
+      z: dark ? '#8ba2ba' : '#5a6b82',
+      warn: '#c47625',
+      crit: '#b5362c',
+      noise: dark ? 'rgba(243,237,226,0.68)' : 'rgba(34,31,28,0.68)',
+    };
+  }
 
   function resizeCanvas(canvas, ctx) {
-    if (!canvas) return { w: 0, h: 0 };
+    if (!canvas || !ctx) return { w: 0, h: 0 };
     const rect = canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return { w: 0, h: 0 };
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.max(100, Math.round(rect.width * dpr));
-    const targetH = Math.max(40, Math.round(rect.height * dpr));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
+    const tw = Math.round(rect.width * dpr);
+    const th = Math.round(rect.height * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return { w: rect.width, h: rect.height };
@@ -93,23 +109,21 @@
     if (!tbody) return;
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td class="mono" style="color:var(--text-muted)">${formatTime()}</td>
-      <td><span class="event-badge event-badge--${level}">${typeText}</span></td>
-      <td class="mono">${Number(hz).toFixed(1)} Hz</td>
-      <td class="mono">${Number(gVal).toFixed(3)} g</td>
-      <td style="color:var(--text-secondary)">${actionText}</td>
+      <td class="font-mono-sm" style="color:var(--ink-muted)">${formatTime()}</td>
+      <td><span class="evt-pill evt-pill--${level}">${typeText}</span></td>
+      <td class="font-mono-sm">${Number(hz).toFixed(1)}</td>
+      <td class="font-mono-sm">${Number(gVal).toFixed(3)}</td>
+      <td style="color:var(--ink-muted)">${actionText}</td>
     `;
     tbody.prepend(tr);
-    while (tbody.children.length > 18) {
-      tbody.removeChild(tbody.lastChild);
-    }
+    while (tbody.children.length > 16) tbody.removeChild(tbody.lastChild);
   }
 
   function thresholdLabel(val) {
-    if (val <= 0.08) return `${val.toFixed(2)} g (High Sensitivity)`;
-    if (val <= 0.20) return `${val.toFixed(2)} g (Balanced)`;
-    if (val <= 0.32) return `${val.toFixed(2)} g (Moderate)`;
-    return `${val.toFixed(2)} g (Strict)`;
+    if (val <= 0.08) return `${val.toFixed(2)} g · High`;
+    if (val <= 0.2) return `${val.toFixed(2)} g · Balanced`;
+    if (val <= 0.32) return `${val.toFixed(2)} g · Moderate`;
+    return `${val.toFixed(2)} g · Strict`;
   }
 
   function evaluateAlertState(peakG, sc) {
@@ -163,37 +177,31 @@
   function stepSignal(dt) {
     simTime += dt;
     const sc = SCENARIOS[currentScenario];
-
-    let x = 0;
-    let y = 0;
-    let z = 0;
+    let x = 0, y = 0, z = 0;
 
     if (currentScenario === 'calm') {
-      x = Math.sin(simTime * 2.5) * 0.005 + (Math.random() - 0.5) * 0.008;
-      y = Math.cos(simTime * 1.9) * 0.004 + (Math.random() - 0.5) * 0.008;
-      z = Math.sin(simTime * 3.1) * 0.006 + (Math.random() - 0.5) * 0.01;
+      x = Math.sin(simTime * 2.4) * 0.006 + (Math.random() - 0.5) * 0.008;
+      y = Math.cos(simTime * 1.8) * 0.005 + (Math.random() - 0.5) * 0.008;
+      z = Math.sin(simTime * 3.1) * 0.007 + (Math.random() - 0.5) * 0.01;
     } else if (currentScenario === 'noise') {
-      // Periodic sharp high-frequency footsteps / truck thud (< 1s bursts)
       const cycle = simTime % 2.4;
       const env = cycle < 0.28 ? Math.sin((cycle / 0.28) * Math.PI) : 0.06;
       const hf = Math.sin(simTime * 68) * sc.noiseAmp * env;
-      x = hf * 0.65 + (Math.random() - 0.5) * 0.015;
-      y = Math.cos(simTime * 54) * sc.noiseAmp * 0.5 * env + (Math.random() - 0.5) * 0.015;
-      z = hf + (Math.random() - 0.5) * 0.02;
+      x = hf * 0.65 + (Math.random() - 0.5) * 0.014;
+      y = Math.cos(simTime * 54) * sc.noiseAmp * 0.5 * env + (Math.random() - 0.5) * 0.014;
+      z = hf + (Math.random() - 0.5) * 0.018;
     } else if (currentScenario === 'tremor') {
       const mod = 0.78 + 0.28 * Math.sin(simTime * 2.2);
       x = Math.sin(simTime * 15) * sc.baseAmp * 0.72 * mod + (Math.random() - 0.5) * 0.018;
       y = Math.cos(simTime * 13.4) * sc.baseAmp * 0.62 * mod + (Math.random() - 0.5) * 0.018;
       z = Math.sin(simTime * 16.8) * sc.baseAmp * mod + (Math.random() - 0.5) * 0.022;
     } else {
-      // Major multi-axis S-wave
       const mod = 0.8 + 0.3 * Math.sin(simTime * 4.5);
       x = (Math.sin(simTime * 28) * 0.65 + Math.sin(simTime * 11) * 0.35) * sc.baseAmp * 0.88 * mod + (Math.random() - 0.5) * 0.04;
       y = (Math.cos(simTime * 25) * 0.6 + Math.sin(simTime * 15) * 0.4) * sc.baseAmp * 0.82 * mod + (Math.random() - 0.5) * 0.04;
       z = (Math.sin(simTime * 33) * 0.7 + Math.cos(simTime * 13) * 0.3) * sc.baseAmp * mod + (Math.random() - 0.5) * 0.05;
     }
 
-    // Shift rolling ring buffers
     xBuf.copyWithin(0, 1);
     yBuf.copyWithin(0, 1);
     zBuf.copyWithin(0, 1);
@@ -201,126 +209,142 @@
     yBuf[HISTORY_LEN - 1] = y;
     zBuf[HISTORY_LEN - 1] = z;
 
-    // Update simulated Hz spectrum (bins 0..24 Hz)
     for (let i = 0; i < bins.length; i++) {
-      let target = 0.03 + Math.random() * 0.03;
+      let target = 0.04 + Math.random() * 0.05;
+      const dist = Math.abs(i - sc.spectrumPeakBin);
       if (currentScenario === 'calm') {
-        target = i < 2 ? 0.08 + Math.random() * 0.04 : 0.018 + Math.random() * 0.015;
+        target = i < 3 ? 0.08 + Math.random() * 0.05 : 0.025 + Math.random() * 0.025;
       } else if (currentScenario === 'noise') {
-        const dist = Math.abs(i - 18);
-        target = dist < 4 ? Math.max(0.08, 0.88 - dist * 0.19) + Math.random() * 0.08 : 0.035 + Math.random() * 0.025;
+        target = dist <= 3 ? 0.78 * Math.exp(-dist * 0.55) + Math.random() * 0.14 : 0.04 + Math.random() * 0.04;
       } else if (currentScenario === 'tremor') {
-        const dist = Math.abs(i - 2.6);
-        target = dist < 3 ? Math.max(0.1, 0.72 - dist * 0.22) + Math.random() * 0.06 : 0.05 + Math.random() * 0.03;
+        target = dist <= 2 ? 0.62 * Math.exp(-dist * 0.65) + Math.random() * 0.1 : 0.05 + Math.random() * 0.04;
       } else {
-        const dist = Math.abs(i - 5.4);
-        target = dist < 4.2 ? Math.max(0.12, 0.96 - dist * 0.19) + Math.random() * 0.08 : 0.09 + Math.random() * 0.05;
+        target = (i >= 1 && i <= 10) ? (0.92 * Math.exp(-dist * 0.32) + Math.random() * 0.12) : 0.12 + Math.random() * 0.06;
       }
-      bins[i] += (target - bins[i]) * 0.18;
+      bins[i] += (Math.min(1, target) - bins[i]) * 0.18;
     }
 
-    // Throttle DOM KPI updates (~8 Hz for calm crisp legibility)
-    const now = performance.now();
-    if (now - lastKpiUpdate > 125) {
-      lastKpiUpdate = now;
-      const peak = Math.max(
-        Math.abs(xBuf[HISTORY_LEN - 1]),
-        Math.abs(yBuf[HISTORY_LEN - 1]),
-        Math.abs(zBuf[HISTORY_LEN - 1]),
-        sc.baseAmp * (0.94 + Math.random() * 0.1)
-      );
-      const jitterHz = sc.freq + (currentScenario === 'calm' ? 0 : (Math.random() - 0.5) * 0.3);
-      const threshold = window.QuakeState.get().threshold;
+    const peakG = Math.max(Math.abs(x), Math.abs(y), Math.abs(z), sc.baseAmp * 0.86);
+    window.QuakeState.updateTelemetry({
+      accelX: Number(x.toFixed(3)),
+      accelY: Number(y.toFixed(3)),
+      accelZ: Number(z.toFixed(3)),
+      peakG: Number(peakG.toFixed(3)),
+      freqHz: sc.freq,
+    });
 
-      window.QuakeState.updateTelemetry({
-        peakG: peak,
-        freqHz: Math.max(0.2, jitterHz),
-        accelX: x,
-        accelY: y,
-        accelZ: z,
-      });
-
-      const elG = document.getElementById('kpi-peak-g');
-      const elSubG = document.getElementById('kpi-peak-sub');
-      const elHz = document.getElementById('kpi-freq');
-      const elBand = document.getElementById('kpi-band-sub');
-      const elMmi = document.getElementById('kpi-mmi');
-      const elMmiDesc = document.getElementById('kpi-mmi-desc');
-      const elSt = document.getElementById('kpi-status');
-      const elStDesc = document.getElementById('kpi-status-desc');
-      const heroTapeReadout = document.getElementById('hero-tape-readout');
-
-      if (elG) elG.textContent = peak.toFixed(3);
-      if (elSubG) elSubG.textContent = `Threshold: ${threshold.toFixed(2)} g`;
-      if (elHz) elHz.textContent = Math.max(0.2, jitterHz).toFixed(1);
-      if (elBand) {
-        const inBand = jitterHz >= 0.5 && jitterHz <= 10;
-        elBand.textContent = inBand ? 'Inside 0.5–10 Hz seismic band' : 'Outside seismic band (noise)';
-        elBand.style.color = inBand ? 'var(--sig-warn)' : 'var(--text-muted)';
-      }
-      if (elMmi) elMmi.textContent = sc.mmi;
-      if (elMmiDesc) elMmiDesc.textContent = sc.mmiDesc;
-
-      const meta = window.QuakeState.getMeta(window.QuakeState.get().alertState);
-      if (elSt) elSt.textContent = meta.label;
-      if (elStDesc) elStDesc.textContent = meta.desc;
-      if (heroTapeReadout) heroTapeReadout.textContent = `${peak.toFixed(3)} g · ${Math.max(0.2, jitterHz).toFixed(1)} Hz`;
+    if (simTime - lastKpiUpdate > 0.16) {
+      lastKpiUpdate = simTime;
+      const st = window.QuakeState.get();
+      const meta = window.QuakeState.getMeta(st.alertState);
+      const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      set('kpi-peak', peakG.toFixed(3));
+      set('kpi-freq', sc.freq.toFixed(1));
+      set('kpi-band-sub', sc.freq >= 0.5 && sc.freq <= 10 ? 'Inside 0.5–10 Hz band' : 'Outside seismic band');
+      set('kpi-mmi', sc.mmi);
+      set('kpi-mmi-desc', sc.mmiDesc);
+      set('kpi-status', meta.label);
+      set('kpi-status-desc', meta.desc);
     }
   }
 
-  function drawHeroTape() {
-    if (!heroCanvas || !heroCtx) return;
-    const { w, h } = resizeCanvas(heroCanvas, heroCtx);
-    heroCtx.clearRect(0, 0, w, h);
+  function drawTwoFaces() {
+    const p = palette();
 
-    // Center hairline rule
-    heroCtx.strokeStyle = 'rgba(226, 232, 240, 0.08)';
-    heroCtx.lineWidth = 1;
-    heroCtx.beginPath();
-    heroCtx.moveTo(0, h / 2);
-    heroCtx.lineTo(w, h / 2);
-    heroCtx.stroke();
+    // Left Face: Sharp high-frequency footstep / door spike
+    const nSize = resizeCanvas(noiseFaceCanvas, noiseFaceCtx);
+    if (nSize.w > 0) {
+      const { w, h } = nSize;
+      noiseFaceCtx.clearRect(0, 0, w, h);
 
-    const alertSt = window.QuakeState.get().alertState;
-    const lineColor =
-      alertSt === 'critical' ? '#ef4444' :
-      alertSt === 'advisory' ? '#f59e0b' :
-      alertSt === 'filtered' ? '#38bdf8' : '#22c55e';
+      noiseFaceCtx.strokeStyle = p.grid;
+      noiseFaceCtx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        noiseFaceCtx.beginPath();
+        noiseFaceCtx.moveTo(0, y);
+        noiseFaceCtx.lineTo(w, y);
+        noiseFaceCtx.stroke();
+      }
 
-    const scale = (h * 0.44) / 0.48;
-    heroCtx.strokeStyle = lineColor;
-    heroCtx.lineWidth = 1.4;
-    heroCtx.beginPath();
-    for (let i = 0; i < HISTORY_LEN; i++) {
-      const px = (i / (HISTORY_LEN - 1)) * w;
-      const py = h / 2 - zBuf[i] * scale;
-      if (i === 0) heroCtx.moveTo(px, py);
-      else heroCtx.lineTo(px, py);
+      noiseFaceCtx.strokeStyle = p.noise;
+      noiseFaceCtx.lineWidth = 1.6;
+      noiseFaceCtx.beginPath();
+      const mid = h * 0.52;
+      for (let x = 0; x <= w; x += 2) {
+        const t = x / w;
+        const burst = Math.exp(-Math.pow((t - 0.34 - Math.sin(simTime * 0.5) * 0.04) * 26, 2));
+        const burst2 = Math.exp(-Math.pow((t - 0.72) * 32, 2)) * 0.65;
+        const y = mid + Math.sin(t * 170 + simTime * 16) * (h * 0.36) * (burst + burst2) + Math.sin(t * 45 + simTime * 3) * 2;
+        if (x === 0) noiseFaceCtx.moveTo(x, y);
+        else noiseFaceCtx.lineTo(x, y);
+      }
+      noiseFaceCtx.stroke();
     }
-    heroCtx.stroke();
+
+    // Right Face: Sustained 0.5–10 Hz seismic S-wave
+    const qSize = resizeCanvas(quakeFaceCanvas, quakeFaceCtx);
+    if (qSize.w > 0) {
+      const { w, h } = qSize;
+      quakeFaceCtx.clearRect(0, 0, w, h);
+
+      quakeFaceCtx.strokeStyle = p.grid;
+      quakeFaceCtx.lineWidth = 1;
+      for (let i = 1; i < 4; i++) {
+        const y = (h / 4) * i;
+        quakeFaceCtx.beginPath();
+        quakeFaceCtx.moveTo(0, y);
+        quakeFaceCtx.lineTo(w, y);
+        quakeFaceCtx.stroke();
+      }
+
+      const mid = h * 0.52;
+      quakeFaceCtx.strokeStyle = p.warn;
+      quakeFaceCtx.lineWidth = 1.4;
+      quakeFaceCtx.beginPath();
+      for (let x = 0; x <= w; x += 2) {
+        const t = x / w;
+        const env = 0.25 + 0.75 * Math.sin(t * Math.PI);
+        const y = mid + Math.sin(t * 26 - simTime * 6.5) * (h * 0.26) * env;
+        if (x === 0) quakeFaceCtx.moveTo(x, y);
+        else quakeFaceCtx.lineTo(x, y);
+      }
+      quakeFaceCtx.stroke();
+
+      quakeFaceCtx.strokeStyle = p.crit;
+      quakeFaceCtx.lineWidth = 2;
+      quakeFaceCtx.beginPath();
+      for (let x = 0; x <= w; x += 2) {
+        const t = x / w;
+        const env = 0.35 + 0.65 * Math.pow(Math.sin(t * Math.PI), 0.7);
+        const y = mid + (Math.sin(t * 34 - simTime * 8.2) * 0.72 + Math.cos(t * 14 - simTime * 4) * 0.28) * (h * 0.38) * env;
+        if (x === 0) quakeFaceCtx.moveTo(x, y);
+        else quakeFaceCtx.lineTo(x, y);
+      }
+      quakeFaceCtx.stroke();
+    }
   }
 
   function drawWaveform() {
-    if (!waveCanvas || !waveCtx) return;
-    const { w, h } = resizeCanvas(waveCanvas, waveCtx);
+    const size = resizeCanvas(waveCanvas, waveCtx);
+    if (!size.w) return;
+    const { w, h } = size;
+    const p = palette();
+    const padL = 42, padR = 12, padT = 14, padB = 20;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+    const mid = padT + ph / 2;
+    const maxG = 0.52;
+
     waveCtx.clearRect(0, 0, w, h);
 
-    const padL = 40;
-    const padR = 10;
-    const padT = 14;
-    const padB = 22;
-    const plotW = w - padL - padR;
-    const plotH = h - padT - padB;
-    const midY = padT + plotH / 2;
-    const maxG = 0.55;
-
-    // Horizontal gridlines
-    waveCtx.strokeStyle = 'rgba(226, 232, 240, 0.07)';
+    // Gridlines
+    waveCtx.strokeStyle = p.grid;
     waveCtx.lineWidth = 1;
-    waveCtx.fillStyle = '#6c7888';
     waveCtx.font = '10px "JetBrains Mono", monospace';
+    waveCtx.fillStyle = p.text;
     [-0.4, -0.2, 0, 0.2, 0.4].forEach((val) => {
-      const y = midY - (val / maxG) * (plotH / 2);
+      const y = mid - (val / maxG) * (ph / 2);
       waveCtx.beginPath();
       waveCtx.moveTo(padL, y);
       waveCtx.lineTo(w - padR, y);
@@ -328,13 +352,14 @@
       waveCtx.fillText(`${val >= 0 ? '+' : ''}${val.toFixed(1)}`, 4, y + 3);
     });
 
-    // Trigger threshold dashed lines (+th and -th)
+    // Trigger threshold dashed lines
     const th = window.QuakeState.get().threshold;
     waveCtx.save();
-    waveCtx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
-    waveCtx.setLineDash([4, 4]);
+    waveCtx.setLineDash([4, 5]);
+    waveCtx.strokeStyle = p.crit;
+    waveCtx.globalAlpha = 0.65;
     [th, -th].forEach((val) => {
-      const y = midY - (val / maxG) * (plotH / 2);
+      const y = mid - Math.max(-1, Math.min(1, val / maxG)) * (ph / 2);
       waveCtx.beginPath();
       waveCtx.moveTo(padL, y);
       waveCtx.lineTo(w - padR, y);
@@ -342,91 +367,72 @@
     });
     waveCtx.restore();
 
-    waveCtx.fillStyle = 'rgba(245, 158, 11, 0.85)';
-    waveCtx.fillText(`TH ±${th.toFixed(2)}g`, w - 72, Math.max(12, midY - (th / maxG) * (plotH / 2) - 4));
-
     const drawSeries = (buf, color) => {
       waveCtx.strokeStyle = color;
-      waveCtx.lineWidth = 1.5;
+      waveCtx.lineWidth = 1.75;
       waveCtx.beginPath();
       for (let i = 0; i < HISTORY_LEN; i++) {
-        const px = padL + (i / (HISTORY_LEN - 1)) * plotW;
-        const clamped = Math.max(-maxG, Math.min(maxG, buf[i]));
-        const py = midY - (clamped / maxG) * (plotH / 2);
-        if (i === 0) waveCtx.moveTo(px, py);
-        else waveCtx.lineTo(px, py);
+        const x = padL + (i / (HISTORY_LEN - 1)) * pw;
+        const v = Math.max(-maxG, Math.min(maxG, buf[i]));
+        const y = mid - (v / maxG) * (ph / 2);
+        if (i === 0) waveCtx.moveTo(x, y);
+        else waveCtx.lineTo(x, y);
       }
       waveCtx.stroke();
     };
 
-    if (axisVisible.x) drawSeries(xBuf, '#38bdf8');
-    if (axisVisible.y) drawSeries(yBuf, '#a78bfa');
-    if (axisVisible.z) drawSeries(zBuf, '#22c55e');
-
-    // Bottom axis label
-    waveCtx.fillStyle = '#6c7888';
-    waveCtx.fillText('← 6s rolling window', padL, h - 6);
-    waveCtx.fillText('NOW', w - 30, h - 6);
+    if (axisVisible.x) drawSeries(xBuf, p.x);
+    if (axisVisible.y) drawSeries(yBuf, p.y);
+    if (axisVisible.z) drawSeries(zBuf, p.z);
   }
 
   function drawSpectrum() {
-    if (!specCanvas || !specCtx) return;
-    const { w, h } = resizeCanvas(specCanvas, specCtx);
+    const size = resizeCanvas(specCanvas, specCtx);
+    if (!size.w) return;
+    const { w, h } = size;
+    const p = palette();
+    const padL = 16, padR = 12, padT = 22, padB = 26;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+    const barW = pw / bins.length;
+
     specCtx.clearRect(0, 0, w, h);
 
-    const padL = 10;
-    const padR = 10;
-    const padT = 22;
-    const padB = 24;
-    const plotW = w - padL - padR;
-    const plotH = h - padT - padB;
-    const barW = plotW / bins.length;
+    // Highlight 0.5–10 Hz seismic danger band
+    specCtx.fillStyle = p.bandFill;
+    specCtx.fillRect(padL + barW * 0.5, padT, barW * 10, ph);
 
-    // Highlight 0.5–10 Hz seismic danger band (bins 1..10)
-    const bandX = padL + 0.5 * barW;
-    const bandW = 10 * barW;
-    specCtx.fillStyle = 'rgba(245, 158, 11, 0.08)';
-    specCtx.fillRect(bandX, padT, bandW, plotH);
-    specCtx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
-    specCtx.lineWidth = 1;
-    specCtx.strokeRect(bandX, padT, bandW, plotH);
-
-    specCtx.fillStyle = 'rgba(245, 158, 11, 0.9)';
     specCtx.font = '10px "JetBrains Mono", monospace';
-    specCtx.fillText('SEISMIC 0.5–10 Hz', bandX + 6, padT - 7);
+    specCtx.fillStyle = p.warn;
+    specCtx.fillText('SEISMIC BAND (0.5–10 Hz)', padL + barW * 0.6, padT - 6);
 
-    // Horizontal baseline ticks
-    specCtx.strokeStyle = 'rgba(226, 232, 240, 0.06)';
-    [0.25, 0.5, 0.75, 1].forEach((f) => {
-      const y = padT + plotH * (1 - f);
+    specCtx.strokeStyle = p.grid;
+    specCtx.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) {
+      const y = padT + (ph / 4) * i;
       specCtx.beginPath();
       specCtx.moveTo(padL, y);
       specCtx.lineTo(w - padR, y);
       specCtx.stroke();
-    });
+    }
 
-    // Bars
-    const alertSt = window.QuakeState.get().alertState;
     for (let i = 0; i < bins.length; i++) {
-      const bh = Math.min(1, bins[i]) * plotH;
+      const bh = Math.max(2, bins[i] * ph);
       const x = padL + i * barW + 2;
-      const y = padT + plotH - bh;
+      const y = padT + ph - bh;
       const inBand = i >= 1 && i <= 10;
 
-      if (inBand) {
-        specCtx.fillStyle = alertSt === 'critical' ? '#ef4444' : (alertSt === 'advisory' ? '#f59e0b' : 'rgba(34, 197, 94, 0.65)');
-      } else {
-        specCtx.fillStyle = currentScenario === 'noise' && i >= 15 && i <= 21 ? '#38bdf8' : 'rgba(148, 163, 184, 0.32)';
-      }
+      if (currentScenario === 'quake' && inBand) specCtx.fillStyle = p.crit;
+      else if (currentScenario === 'tremor' && inBand) specCtx.fillStyle = p.warn;
+      else if (currentScenario === 'noise' && i >= 15) specCtx.fillStyle = p.x;
+      else specCtx.fillStyle = inBand ? p.y : p.barIdle;
 
       specCtx.fillRect(x, y, Math.max(2, barW - 4), bh);
     }
 
-    // X-axis labels
-    specCtx.fillStyle = '#6c7888';
+    specCtx.fillStyle = p.text;
     [0, 5, 10, 15, 20, 24].forEach((hz) => {
-      const x = padL + hz * barW;
-      specCtx.fillText(`${hz}Hz`, Math.min(w - 28, x), h - 6);
+      specCtx.fillText(`${hz}Hz`, Math.min(w - 30, padL + hz * barW), h - 8);
     });
   }
 
@@ -435,7 +441,7 @@
     const dt = Math.min(0.05, (now - lastFrame) / 1000 || 0.016);
     lastFrame = now;
     stepSignal(dt);
-    drawHeroTape();
+    drawTwoFaces();
     drawWaveform();
     drawSpectrum();
     requestAnimationFrame(loop);
@@ -454,17 +460,15 @@
     waveCtx = waveCanvas?.getContext('2d');
     specCanvas = document.getElementById('spectrum-canvas');
     specCtx = specCanvas?.getContext('2d');
-    heroCanvas = document.getElementById('hero-tape-canvas');
-    heroCtx = heroCanvas?.getContext('2d');
+    noiseFaceCanvas = document.getElementById('faceNoiseCanvas');
+    noiseFaceCtx = noiseFaceCanvas?.getContext('2d');
+    quakeFaceCanvas = document.getElementById('faceQuakeCanvas');
+    quakeFaceCtx = quakeFaceCanvas?.getContext('2d');
 
-    // Scenario buttons
     document.querySelectorAll('.scen-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        applyScenario(btn.dataset.scenario);
-      });
+      btn.addEventListener('click', () => applyScenario(btn.dataset.scenario));
     });
 
-    // Axis toggles
     document.querySelectorAll('.axis-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         const ax = chip.dataset.axis;
@@ -473,7 +477,6 @@
       });
     });
 
-    // Threshold sensitivity slider
     const slider = document.getElementById('threshold-slider');
     const display = document.getElementById('threshold-display');
     slider?.addEventListener('input', () => {
@@ -481,7 +484,6 @@
       window.QuakeState.setThreshold(v);
       if (display) display.textContent = thresholdLabel(v);
 
-      // Re-evaluate current scenario live against new threshold
       const sc = SCENARIOS[currentScenario];
       const nextState = evaluateAlertState(sc.baseAmp, sc);
       if (nextState !== lastEvalState) {
@@ -489,16 +491,15 @@
         window.QuakeState.setAlertState(nextState, { forceEmit: true });
         if (nextState === 'critical') {
           window.QuakeAlarm?.start?.({ peakG: sc.baseAmp, freqHz: sc.freq });
-          appendLog('THRESHOLD CROSSED', sc.freq, sc.baseAmp, 'critical', `Sensitivity set to ${v.toFixed(2)} g`);
+          appendLog('THRESHOLD', sc.freq, sc.baseAmp, 'critical', `Set to ${v.toFixed(2)} g`);
         } else {
           window.QuakeAlarm?.stop?.();
         }
       }
     });
 
-    // Seed initial clean log rows
-    appendLog('SYSTEM BOOT', 0.4, 0.012, 'normal', 'MPU6050 + SW-420 calibrated');
-    appendLog('NOISE FILTERED', 18.2, 0.088, 'filtered', 'Door slam rejected (>15 Hz)');
+    appendLog('BOOT', 0.4, 0.012, 'normal', 'Sensors calibrated');
+    appendLog('FILTERED', 18.2, 0.088, 'filtered', 'Door slam ignored');
 
     requestAnimationFrame(loop);
   }

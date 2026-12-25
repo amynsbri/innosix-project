@@ -36,9 +36,7 @@
     document.body.setAttribute('data-state', state.alertState);
     const meta = STATE_META[state.alertState] || STATE_META.normal;
     const navText = document.getElementById('nav-status-text');
-    const heroText = document.getElementById('hero-status-label');
     if (navText) navText.textContent = meta.label;
-    if (heroText) heroText.textContent = meta.heroLabel;
   }
 
   window.QuakeState = {
