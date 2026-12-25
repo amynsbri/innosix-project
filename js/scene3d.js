@@ -448,7 +448,42 @@
       layers.base.add(standoff);
     });
 
-    // --- Group 5: Power & Acoustic (18650 Battery, TP4056, Piezo Buzzer) ---
+    // --- Group 0: Outer Sealed Mid-Skirt (closes the gap between base & lid!) ---
+    // Built as 4 beveled perimeter walls attached to layers.lid so when assembled
+    // the entire enclosure (including around the buzzer) is fully sealed, and
+    // when exploded the entire housing shell lifts cleanly off the electronics.
+    const skirtMat = mkPhys({
+      color: 0x2b2724,
+      roughness: 0.38,
+      metalness: 0.46,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.38,
+    }, 0, 1);
+
+    const skirtFront = new THREE.Mesh(createBeveledBox(2.92, 0.46, 0.14, 0.06, 0.02), skirtMat);
+    skirtFront.position.set(0, -0.01, 0.99);
+    layers.lid.add(skirtFront);
+
+    const skirtBack = new THREE.Mesh(createBeveledBox(2.92, 0.46, 0.14, 0.06, 0.02), skirtMat);
+    skirtBack.position.set(0, -0.01, -0.99);
+    layers.lid.add(skirtBack);
+
+    const skirtLeft = new THREE.Mesh(createBeveledBox(0.14, 0.46, 2.08, 0.06, 0.02), skirtMat);
+    skirtLeft.position.set(-1.39, -0.01, 0);
+    layers.lid.add(skirtLeft);
+
+    const skirtRight = new THREE.Mesh(createBeveledBox(0.14, 0.46, 2.08, 0.06, 0.02), skirtMat);
+    skirtRight.position.set(1.39, -0.01, 0);
+    layers.lid.add(skirtRight);
+
+    // Side audio louver slots directly over the piezo buzzer on right wall
+    for (let v = 0; v < 4; v++) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.44), baseRubberMat);
+      vent.position.set(1.462, -0.06 + v * 0.068, -0.44);
+      layers.lid.add(vent);
+    }
+
+    // --- Group 5: Power & Acoustic (18650 Battery, TP4056, Covered Piezo Buzzer) ---
     const pwrBattMat = mkStd({ color: 0xb05f28, roughness: 0.3, metalness: 0.28 }, 5, 1);
     const pwrSteelMat = mkStd({ color: 0xcbd0d6, roughness: 0.26, metalness: 0.88 }, 5, 1);
     const pwrBrassMat = mkStd({ color: 0xc99c54, roughness: 0.24, metalness: 0.92 }, 5, 1);
@@ -484,17 +519,26 @@
     usbcPower.position.set(1.18, -0.02, 0.52);
     layers.power.add(usbcPower);
 
-    const buzzer = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.26, 32), pwrDarkMat);
-    buzzer.position.set(0.76, -0.01, -0.44);
+    const buzzer = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.28, 32), pwrDarkMat);
+    buzzer.position.set(0.76, -0.02, -0.44);
     layers.power.add(buzzer);
 
-    const buzzerRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.024, 12, 32), pwrBrassMat);
+    // Sealed buzzer protective collar & acoustic grille cap
+    const buzzerCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.08, 32), pwrSteelMat);
+    buzzerCollar.position.set(0.76, 0.095, -0.44);
+    layers.power.add(buzzerCollar);
+
+    const buzzerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.045, 32), pwrDarkMat);
+    buzzerCap.position.set(0.76, 0.145, -0.44);
+    layers.power.add(buzzerCap);
+
+    const buzzerRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 12, 32), pwrBrassMat);
     buzzerRing.rotation.x = Math.PI / 2;
-    buzzerRing.position.set(0.76, 0.125, -0.44);
+    buzzerRing.position.set(0.76, 0.17, -0.44);
     layers.power.add(buzzerRing);
 
-    const buzzerCore = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.03, 20), pwrSteelMat);
-    buzzerCore.position.set(0.76, 0.12, -0.44);
+    const buzzerCore = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 20), pwrSteelMat);
+    buzzerCore.position.set(0.76, 0.168, -0.44);
     layers.power.add(buzzerCore);
 
     // --- Group 3: MPU6050 3-Axis IMU Sensor Board ---
@@ -725,6 +769,7 @@
       const isDark = theme === 'dark';
       if (isDark) {
         shellMat.color.setHex(0x3a3632);
+        skirtMat.color.setHex(0x332f2b);
         baseMat.color.setHex(0x272320);
         hemi.intensity = 1.1;
         keyLight.intensity = 2.4;
@@ -732,6 +777,7 @@
         terrainUniforms.uOpacity.value = 0.42;
       } else {
         shellMat.color.setHex(0x2e2a26);
+        skirtMat.color.setHex(0x282421);
         baseMat.color.setHex(0x24201d);
         hemi.intensity = 1.18;
         keyLight.intensity = 2.5;
@@ -739,10 +785,10 @@
         terrainUniforms.uOpacity.value = 0.36;
       }
     }
-    applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+    applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
 
     window.addEventListener('quakesense:theme', function (e) {
-      applyTheme((e.detail && e.detail.theme) || 'light');
+      applyTheme((e.detail && e.detail.theme) || 'dark');
     });
 
     // Update live preview status badge inside #lab
@@ -844,14 +890,21 @@
         targetOffsetY = mobile ? 0.25 : 0.08;
         if (!recentlyDragged) targetCamDist = mobile ? 8.2 : 6.0;
       } else if (sp < 0.22) {
+        // Non-interactive page: smoothly return to normal resting showcase pose
+        userInteractedAt = 0;
+        targetRotX = 0.52;
         targetOffsetX = mobile ? 0 : 1.12;
         targetOffsetY = mobile ? 0.4 : -0.05;
         targetCamDist = mobile ? 8.6 : 6.8;
       } else if (sp < 0.56) {
+        userInteractedAt = 0;
+        targetRotX = 0.52;
         targetOffsetX = mobile ? 0 : -1.35;
         targetOffsetY = 0.14;
         targetCamDist = mobile ? 9.2 : 8.2;
       } else {
+        userInteractedAt = 0;
+        targetRotX = 0.52;
         targetOffsetX = 0;
         targetOffsetY = 0.3;
         targetCamDist = mobile ? 9.4 : 8.2;
@@ -861,22 +914,21 @@
     window.addEventListener('scroll', updateFraming, { passive: true });
     updateFraming();
 
-    // Direct 360° drag rotation inside #hwOrbitZone
-    const orbitZone = document.getElementById('hwOrbitZone');
-    let lastX = 0;
-    let lastY = 0;
+    function bindOrbitDrag(el) {
+      if (!el) return;
+      let lastX = 0;
+      let lastY = 0;
 
-    if (orbitZone) {
-      orbitZone.addEventListener('pointerdown', function (e) {
-        if (e.target.closest('.hw-part-card') || e.target.closest('button')) return;
+      el.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('.hw-part-card') || e.target.closest('button') || e.target.closest('.lab-preview-quick')) return;
         userDragging = true;
         userInteractedAt = performance.now();
         lastX = e.clientX;
         lastY = e.clientY;
-        if (orbitZone.setPointerCapture) orbitZone.setPointerCapture(e.pointerId);
+        if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
       });
 
-      orbitZone.addEventListener('pointermove', function (e) {
+      el.addEventListener('pointermove', function (e) {
         if (!userDragging) return;
         const dx = e.clientX - lastX;
         const dy = e.clientY - lastY;
@@ -889,13 +941,17 @@
 
       const stopDrag = function (e) {
         userDragging = false;
-        if (orbitZone.releasePointerCapture) {
-          try { orbitZone.releasePointerCapture(e.pointerId); } catch (_) {}
+        if (el.releasePointerCapture) {
+          try { el.releasePointerCapture(e.pointerId); } catch (_) {}
         }
       };
-      orbitZone.addEventListener('pointerup', stopDrag);
-      orbitZone.addEventListener('pointercancel', stopDrag);
+      el.addEventListener('pointerup', stopDrag);
+      el.addEventListener('pointercancel', stopDrag);
     }
+
+    // User can drag-rotate ONLY inside 3D Node (#hwOrbitZone) & Live Lab (#labPreviewSlot)
+    bindOrbitDrag(document.getElementById('hwOrbitZone'));
+    bindOrbitDrag(document.getElementById('labPreviewSlot'));
 
     window.addEventListener('resize', function () {
       camera.aspect = window.innerWidth / window.innerHeight;

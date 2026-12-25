@@ -1514,9 +1514,31 @@ body[data-state="advisory"] .status-dot {
   border-radius: 18px;
   border: 1px solid var(--line);
   margin-bottom: 1rem;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: pan-y;
   background: linear-gradient(180deg, rgba(184, 112, 47, 0.04) 0%, rgba(184, 112, 47, 0) 100%);
   transition: border-color 0.35s var(--ease);
+}
+
+.lab-preview-slot:active {
+  cursor: grabbing;
+}
+
+.lab-preview-hint {
+  position: absolute;
+  top: 0.85rem;
+  right: 1rem;
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--plate-bg);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  pointer-events: none;
 }
 
 body[data-state="advisory"] .lab-preview-slot {
